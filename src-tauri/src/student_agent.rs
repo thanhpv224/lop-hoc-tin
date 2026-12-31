@@ -16,9 +16,17 @@ use std::sync::{
     Arc,
 };
 use std::time::Duration;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
+
+fn wake_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_focus();
+    }
+}
 
 pub struct StudentAgent {
     running: Arc<AtomicBool>,
@@ -100,33 +108,65 @@ impl StudentAgent {
                     }
                 });
 
-                // Lightweight thumbnail sender (every 3s, non-blocking)
+                // Adaptive thumbnail (480px q70) & HD zoom (1440px q82) sender
                 let t_tx = tx.clone();
                 let t_running = running.clone();
+                let hd_mode = Arc::new(AtomicBool::new(false));
+                let t_hd = hd_mode.clone();
                 let thumb_task = tokio::spawn(async move {
                     while t_running.load(Ordering::Relaxed) {
-                        if let Ok(Ok(jpg)) = tokio::task::spawn_blocking(|| capture_jpeg(320, 55)).await {
-                            if t_tx
-                                .try_send((
-                                    PacketHeader {
-                                        cmd: "thumb".to_string(),
-                                        payload: serde_json::json!({}),
-                                    },
-                                    jpg,
-                                ))
-                                .is_err()
+                        if t_hd.load(Ordering::Relaxed) {
+                            if let Ok(Ok(jpg)) =
+                                tokio::task::spawn_blocking(|| capture_jpeg(1440, 82)).await
                             {
-                                break;
+                                if t_tx
+                                    .try_send((
+                                        PacketHeader {
+                                            cmd: "hd_frame".to_string(),
+                                            payload: serde_json::json!({}),
+                                        },
+                                        jpg,
+                                    ))
+                                    .is_err()
+                                {
+                                    break;
+                                }
                             }
+                            tokio::time::sleep(Duration::from_millis(450)).await;
+                        } else {
+                            if let Ok(Ok(jpg)) =
+                                tokio::task::spawn_blocking(|| capture_jpeg(480, 70)).await
+                            {
+                                if t_tx
+                                    .try_send((
+                                        PacketHeader {
+                                            cmd: "thumb".to_string(),
+                                            payload: serde_json::json!({}),
+                                        },
+                                        jpg,
+                                    ))
+                                    .is_err()
+                                {
+                                    break;
+                                }
+                            }
+                            tokio::time::sleep(Duration::from_millis(2500)).await;
                         }
-                        tokio::time::sleep(Duration::from_secs(3)).await;
                     }
                 });
 
                 // Event-driven command receiver — ZERO 100Hz UI polling!
                 while let Ok(pkt) = crypto.read_packet(&mut reader).await {
                     match pkt.header.cmd.as_str() {
+                        "watch_hd" => {
+                            let on = pkt.header.payload.get("on").and_then(|v| v.as_bool()).unwrap_or(false);
+                            hd_mode.store(on, Ordering::SeqCst);
+                        }
+                        "verify_admin_result" => {
+                            let _ = app.emit("student-admin-verify", pkt.header.payload.clone());
+                        }
                         "broadcast_frame" => {
+                            wake_window(&app);
                             let b64 = B64.encode(&pkt.binary);
                             let _ = app.emit("broadcast-frame", b64);
                         }
@@ -135,6 +175,9 @@ impl StudentAgent {
                         }
                         "lock" => {
                             let on = pkt.header.payload.get("on").and_then(|v| v.as_bool()).unwrap_or(true);
+                            if on {
+                                wake_window(&app);
+                            }
                             let _ = set_input_locked(on);
                             let _ = app.emit("student-lock", on);
                         }
@@ -149,15 +192,20 @@ impl StudentAgent {
                         }
                         "message" => {
                             if let Some(text) = pkt.header.payload.get("text").and_then(|v| v.as_str()) {
+                                wake_window(&app);
                                 let _ = app.emit("teacher-message", text.to_string());
                             }
                         }
                         "send_file" => {
                             if let Some(name) = pkt.header.payload.get("name").and_then(|v| v.as_str()) {
-                                let dest_dir = desktop_dir().join("TaiLieu_LopHocTin");
+                                let dest_dir = desktop_dir().join("Tài liệu học");
                                 let _ = fs::create_dir_all(&dest_dir);
                                 let _ = fs::write(dest_dir.join(name), &pkt.binary);
-                                let _ = app.emit("teacher-message", format!("Đã nhận tệp: {name} (Desktop\\TaiLieu_LopHocTin)"));
+                                wake_window(&app);
+                                let _ = app.emit(
+                                    "teacher-message",
+                                    format!("Đã nhận tài liệu: {name} (lưu tại Desktop\\Tài liệu học)"),
+                                );
                             }
                         }
                         "collect_work" => {
@@ -166,7 +214,7 @@ impl StudentAgent {
                                 .payload
                                 .get("folder")
                                 .and_then(|v| v.as_str())
-                                .unwrap_or("BaiTap")
+                                .unwrap_or("Bài tập học sinh làm")
                                 .to_string();
                             let src = desktop_dir().join(&folder);
                             if let Ok(Ok(zip_bytes)) =
@@ -222,12 +270,14 @@ impl StudentAgent {
                             }
                         }
                         "exam_start" => {
+                            wake_window(&app);
                             let _ = app.emit("student-exam-start", pkt.header.payload.clone());
                         }
                         "exam_stop" => {
                             let _ = app.emit("student-exam-stop", ());
                         }
                         "game_start" => {
+                            wake_window(&app);
                             let _ = app.emit("student-game-start", pkt.header.payload.clone());
                         }
                         "game_stop" => {

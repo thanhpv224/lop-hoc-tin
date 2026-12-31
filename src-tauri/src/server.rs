@@ -50,6 +50,7 @@ pub struct TeacherServer {
     clients: Arc<RwLock<HashMap<String, ConnectedClient>>>,
     running: Arc<AtomicBool>,
     broadcasting: Arc<AtomicBool>,
+    admin_password: Arc<RwLock<String>>,
 }
 
 impl TeacherServer {
@@ -58,7 +59,12 @@ impl TeacherServer {
             clients: Arc::new(RwLock::new(HashMap::new())),
             running: Arc::new(AtomicBool::new(false)),
             broadcasting: Arc::new(AtomicBool::new(false)),
+            admin_password: Arc::new(RwLock::new("LopHocTin@2026".to_string())),
         }
+    }
+
+    pub async fn set_admin_password(&self, pwd: String) {
+        *self.admin_password.write().await = pwd;
     }
 
     pub fn is_running(&self) -> bool {
@@ -74,8 +80,10 @@ impl TeacherServer {
         app: AppHandle,
         port: u16,
         passphrase: String,
+        admin_password: String,
         teacher_name: String,
     ) -> Result<(), String> {
+        *self.admin_password.write().await = admin_password;
         if self.running.swap(true, Ordering::SeqCst) {
             return Ok(());
         }
@@ -90,6 +98,7 @@ impl TeacherServer {
         let crypto = CryptoChannel::from_passphrase(&passphrase);
         let clients = self.clients.clone();
         let running = self.running.clone();
+        let admin_pwd = self.admin_password.clone();
 
         // Start single-socket UDP discovery beacon
         let beacon_running = running.clone();
@@ -106,9 +115,10 @@ impl TeacherServer {
                         let c_clients = clients.clone();
                         let c_crypto = crypto.clone();
                         let c_app = app.clone();
+                        let c_admin_pwd = admin_pwd.clone();
                         let ip = addr.ip().to_string();
                         tokio::spawn(async move {
-                            handle_student_conn(stream, ip, c_crypto, c_clients, c_app).await;
+                            handle_student_conn(stream, ip, c_crypto, c_clients, c_admin_pwd, c_app).await;
                         });
                     }
                     Ok(Err(_)) => break,
@@ -279,6 +289,7 @@ async fn handle_student_conn(
     ip: String,
     crypto: CryptoChannel,
     clients: Arc<RwLock<HashMap<String, ConnectedClient>>>,
+    admin_password: Arc<RwLock<String>>,
     app: AppHandle,
 ) {
     let (mut reader, mut writer) = stream.into_split();
@@ -355,6 +366,42 @@ async fn handle_student_conn(
                     c.info.last_seen = now;
                 }
                 let _ = app.emit("students-changed", ());
+            }
+            "hd_frame" => {
+                let b64 = B64.encode(&pkt.binary);
+                let _ = app.emit(
+                    "student-hd-frame",
+                    serde_json::json!({ "id": client_id, "b64": b64 }),
+                );
+            }
+            "verify_admin_pwd" => {
+                let candidate = pkt
+                    .header
+                    .payload
+                    .get("password")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let action = pkt
+                    .header
+                    .payload
+                    .get("action")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("teacher")
+                    .to_string();
+                let expected = admin_password.read().await.clone();
+                let ok = !expected.is_empty() && candidate == expected;
+                if let Some(c) = clients.read().await.get(&client_id) {
+                    let _ = c
+                        .tx
+                        .send(OutgoingMsg {
+                            header: PacketHeader {
+                                cmd: "verify_admin_result".to_string(),
+                                payload: serde_json::json!({ "ok": ok, "action": action }),
+                            },
+                            binary: Arc::new(Vec::new()),
+                        })
+                        .await;
+                }
             }
             "raise_hand" => {
                 let raised = pkt

@@ -27,7 +27,11 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 use student_agent::StudentAgent;
-use tauri::{AppHandle, State};
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Manager, State, WindowEvent,
+};
 
 pub struct AppState {
     pub teacher: TeacherServer,
@@ -57,7 +61,7 @@ fn get_system_info(state: State<'_, AppState>) -> SystemInfo {
 
     SystemInfo {
         app_name: "Lớp Học Tin".to_string(),
-        version: "2.1.0".to_string(),
+        version: "2.2.0".to_string(),
         author: "Phạm Văn Thành (thanhpv)".to_string(),
         local_ip,
         hostname,
@@ -73,12 +77,36 @@ async fn start_teacher_server(
     state: State<'_, AppState>,
     port: Option<u16>,
     passphrase: String,
+    admin_password: Option<String>,
     teacher_name: String,
 ) -> Result<(), String> {
+    let admin_pwd = admin_password.unwrap_or_else(|| passphrase.clone());
     state
         .teacher
-        .start(app, port.unwrap_or(DEFAULT_TCP_PORT), passphrase, teacher_name)
+        .start(
+            app,
+            port.unwrap_or(DEFAULT_TCP_PORT),
+            passphrase,
+            admin_pwd,
+            teacher_name,
+        )
         .await
+}
+
+#[tauri::command]
+fn hide_to_tray(app: AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.hide();
+    }
+}
+
+#[tauri::command]
+fn show_from_tray(app: AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_focus();
+    }
 }
 
 #[tauri::command]
@@ -334,6 +362,67 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .setup(|app| {
+            let show_i = MenuItem::with_id(app, "show", "Mở Lớp Học Tin", true, None::<&str>)?;
+            let hide_i = MenuItem::with_id(app, "hide", "Thu gọn vào khay hệ thống", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show_i, &hide_i])?;
+
+            let mut builder = TrayIconBuilder::new()
+                .menu(&menu)
+                .tooltip("Lớp Học Tin (by thanhpv)")
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.unminimize();
+                            let _ = w.set_focus();
+                        }
+                    }
+                    "hide" => {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.hide();
+                        }
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        if let Some(w) = tray.app_handle().get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.unminimize();
+                            let _ = w.set_focus();
+                        }
+                    }
+                });
+
+            if let Some(icon) = app.default_window_icon() {
+                builder = builder.icon(icon.clone());
+            }
+            let _ = builder.build(app)?;
+
+            // If already configured as Student mode, start quietly in System Tray!
+            let cfg = load_app_config();
+            if cfg.setup_done && cfg.role == "student" {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.hide();
+                }
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let cfg = load_app_config();
+                if cfg.setup_done && cfg.role == "student" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .manage(AppState {
             teacher: TeacherServer::new(),
             student: StudentAgent::new(),
@@ -346,6 +435,8 @@ pub fn run() {
             save_config,
             start_teacher_server,
             stop_teacher_server,
+            hide_to_tray,
+            show_from_tray,
             get_students,
             send_classroom_command,
             toggle_broadcast,

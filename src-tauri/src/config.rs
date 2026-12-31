@@ -27,6 +27,8 @@ fn default_ai_model() -> String {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
+    #[serde(default)]
+    pub setup_done: bool,
     #[serde(default = "default_role")]
     pub role: String,
     pub teacher_name: String,
@@ -51,6 +53,7 @@ pub struct AppConfig {
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
+            setup_done: false,
             role: default_role(),
             teacher_name: "Phòng Tin Học 01".to_string(),
             port: DEFAULT_TCP_PORT,

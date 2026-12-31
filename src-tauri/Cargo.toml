@@ -1,6 +1,6 @@
 [package]
 name = "lop-hoc-tin"
-version = "2.1.0"
+version = "2.2.0"
 description = "Lop Hoc Tin - Phan mem quan ly phong may & giang day Tin hoc hien dai"
 authors = ["Pham Van Thanh (thanhpv)"]
 edition = "2021"
@@ -13,7 +13,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-shell = "2"
 tauri-plugin-updater = "2"

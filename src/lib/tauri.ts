@@ -9,6 +9,7 @@ import { check } from "@tauri-apps/plugin-updater";
 import type { StudentInfo, SystemInfo } from "../types";
 
 export interface AppConfig {
+  setup_done: boolean;
   role: "teacher" | "student";
   teacher_name: string;
   port: number;
@@ -57,14 +58,26 @@ export async function getSystemInfo(): Promise<SystemInfo> {
 export async function startTeacherServer(
   port: number,
   passphrase: string,
+  adminPassword: string,
   teacherName: string
 ): Promise<void> {
   if (!isTauriRuntime()) return;
   await invoke("start_teacher_server", {
     port,
     passphrase,
+    adminPassword,
     teacherName,
   });
+}
+
+export async function hideToTray(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("hide_to_tray");
+}
+
+export async function showFromTray(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("show_from_tray");
 }
 
 export async function stopTeacherServer(): Promise<void> {
@@ -210,6 +223,7 @@ export async function activateLicense(key: string): Promise<LicenseStatus> {
 export async function loadAppConfig(): Promise<AppConfig> {
   if (!isTauriRuntime()) {
     return {
+      setup_done: true,
       role: "teacher",
       teacher_name: "Phòng Tin Học 01",
       port: 5600,

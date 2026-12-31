@@ -1,8 +1,8 @@
-// Copyright (c) 2026 thanhpv. All rights reserved.
-// Project: Lớp Học Tin — Student Mode UI (Password-protected role switch + 2-way LAN discovery)
+// Copyright (c) 2026 Phạm Văn Thành (thanhpv). All rights reserved.
+// Project: Lớp Học Tin — Student Mode UI (System Tray + Server-Verified Admin Password + Auto-Connect)
 
 import React, { useEffect, useRef, useState } from "react";
-import { Hand, KeyRound, Lock, Monitor, Plug, PlugZap, ShieldAlert } from "lucide-react";
+import { Hand, KeyRound, Lock, Minimize2, Monitor, Plug, PlugZap, ShieldAlert } from "lucide-react";
 import { Logo } from "./Logo";
 import {
   StudentActivityOverlay,
@@ -10,10 +10,12 @@ import {
   type GamePayload,
 } from "./StudentActivityOverlay";
 import {
+  hideToTray,
   listenEvent,
   startStudentAgent,
   stopStudentAgent,
   studentRaiseHand,
+  studentSendEvent,
 } from "../lib/tauri";
 
 interface StudentModeProps {
@@ -23,6 +25,7 @@ interface StudentModeProps {
   initialMachineName: string;
   initialStudentName: string;
   initialTeacherIp: string;
+  autoConnect?: boolean;
   onSaveStudentPrefs: (prefs: {
     machine_name: string;
     student_name: string;
@@ -38,6 +41,7 @@ export const StudentMode: React.FC<StudentModeProps> = ({
   initialMachineName,
   initialStudentName,
   initialTeacherIp,
+  autoConnect = true,
   onSaveStudentPrefs,
   onBackToTeacher,
 }) => {
@@ -55,11 +59,13 @@ export const StudentMode: React.FC<StudentModeProps> = ({
   const [activeExam, setActiveExam] = useState<ExamPayload | null>(null);
   const [activeGame, setActiveGame] = useState<GamePayload | null>(null);
   const broadcastWatchdogRef = useRef<number | null>(null);
+  const autoStartedRef = useRef(false);
 
-  // Password gate modal (protects switching to Teacher mode or disconnecting)
+  // Password gate modal (verified directly with Teacher PC when connected!)
   const [authModal, setAuthModal] = useState<null | "teacher" | "disconnect">(null);
   const [pwdInput, setPwdInput] = useState("");
   const [pwdError, setPwdError] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState(false);
 
   useEffect(() => {
     const cleanups: Array<() => void> = [];
@@ -83,9 +89,31 @@ export const StudentMode: React.FC<StudentModeProps> = ({
         })
       );
       cleanups.push(
+        await listenEvent<{ ok: boolean; action: string }>("student-admin-verify", async (res) => {
+          setVerifying(false);
+          if (!res.ok) {
+            setPwdError("Sai mật khẩu xác nhận từ Máy Giáo Viên! Không thể chuyển đổi.");
+            return;
+          }
+          setAuthModal(null);
+          setPwdInput("");
+          setPwdError(null);
+          if (res.action === "disconnect") {
+            await stopStudentAgent();
+            setRunning(false);
+            setConnected(false);
+            setConnectedTarget(null);
+            setBroadcastImg(null);
+          } else if (res.action === "teacher") {
+            await stopStudentAgent();
+            setRunning(false);
+            onBackToTeacher();
+          }
+        })
+      );
+      cleanups.push(
         await listenEvent<string>("broadcast-frame", (b64) => {
           setBroadcastImg(b64);
-          // Safety watchdog: if no new frame arrives for 4s, automatically exit broadcast screen
           clearWatchdog();
           broadcastWatchdogRef.current = window.setTimeout(() => {
             setBroadcastImg(null);
@@ -106,7 +134,7 @@ export const StudentMode: React.FC<StudentModeProps> = ({
       cleanups.push(
         await listenEvent<string>("teacher-message", (msg) => {
           setTeacherMsg(msg);
-          setTimeout(() => setTeacherMsg(null), 8000);
+          setTimeout(() => setTeacherMsg(null), 9000);
         })
       );
       cleanups.push(
@@ -136,11 +164,27 @@ export const StudentMode: React.FC<StudentModeProps> = ({
       clearWatchdog();
       cleanups.forEach((fn) => fn());
     };
-  }, []);
+  }, [onBackToTeacher]);
+
+  // Auto-connect on startup when Student mode is active
+  useEffect(() => {
+    if (autoConnect && !autoStartedRef.current) {
+      autoStartedRef.current = true;
+      void (async () => {
+        await startStudentAgent({
+          teacherIp: teacherIp.trim(),
+          port: defaultPort,
+          passphrase,
+          machineName: machineName.trim() || "MAY-01",
+          studentName: studentName.trim(),
+        });
+        setRunning(true);
+      })();
+    }
+  }, [autoConnect, defaultPort, machineName, passphrase, studentName, teacherIp]);
 
   const handleConnect = async () => {
     if (running) {
-      // Require admin password to disconnect once connected
       setAuthModal("disconnect");
       setPwdInput("");
       setPwdError(null);
@@ -162,16 +206,32 @@ export const StudentMode: React.FC<StudentModeProps> = ({
   };
 
   const verifyAdminAction = async () => {
+    if (!pwdInput.trim()) {
+      setPwdError("Vui lòng nhập mật khẩu giáo viên!");
+      return;
+    }
+    const action = authModal || "teacher";
+
+    // When connected to Teacher PC, verify password directly against Teacher PC!
+    if (connected) {
+      setVerifying(true);
+      setPwdError(null);
+      await studentSendEvent("verify_admin_pwd", {
+        password: pwdInput,
+        action,
+      });
+      return;
+    }
+
+    // Offline fallback: compare against local saved adminPassword
     const expected = adminPassword || defaultPassphrase;
     if (pwdInput !== expected) {
       setPwdError("Sai mật khẩu giáo viên! Vui lòng thử lại.");
       return;
     }
-    const action = authModal;
     setAuthModal(null);
     setPwdInput("");
     setPwdError(null);
-
     if (action === "disconnect") {
       await stopStudentAgent();
       setRunning(false);
@@ -231,7 +291,9 @@ export const StudentMode: React.FC<StudentModeProps> = ({
         <p className="text-slate-400 text-sm">
           Vui lòng chú ý lắng nghe hướng dẫn của giáo viên.
         </p>
-        <div className="mt-6 text-xs text-slate-600">Lớp Học Tin • © 2026 thanhpv</div>
+        <div className="mt-6 text-xs text-slate-600">
+          Lớp Học Tin • Phạm Văn Thành (thanhpv)
+        </div>
       </div>
     );
   }
@@ -239,20 +301,30 @@ export const StudentMode: React.FC<StudentModeProps> = ({
   return (
     <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50 dark:bg-slate-950">
       <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl p-6 space-y-5">
-        <div className="flex items-center justify-between">
-          <Logo size={40} subtitle="Chế độ Máy Học Sinh" />
-          <button
-            type="button"
-            onClick={() => {
-              setAuthModal("teacher");
-              setPwdInput("");
-              setPwdError(null);
-            }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-700"
-            title="Cần mật khẩu giáo viên để chuyển chế độ"
-          >
-            <KeyRound className="w-3.5 h-3.5 text-amber-500" /> Về Giáo viên
-          </button>
+        <div className="flex items-center justify-between gap-2">
+          <Logo size={38} subtitle="Chế độ Máy Học Sinh" />
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void hideToTray()}
+              title="Ẩn gọn vào khay hệ thống (System Tray)"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-700"
+            >
+              <Minimize2 className="w-3.5 h-3.5" /> Ẩn khay
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthModal("teacher");
+                setPwdInput("");
+                setPwdError(null);
+              }}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-700"
+              title="Cần mật khẩu xác thực với Máy Giáo Viên"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-amber-500" /> Về GV
+            </button>
+          </div>
         </div>
 
         {teacherMsg && (
@@ -300,7 +372,7 @@ export const StudentMode: React.FC<StudentModeProps> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                Mã phòng máy
+                Mật khẩu phòng máy
               </label>
               <input
                 type="password"
@@ -370,11 +442,11 @@ export const StudentMode: React.FC<StudentModeProps> = ({
                 <ShieldAlert className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-bold text-sm">Xác nhận mật khẩu Giáo viên</h3>
+                <h3 className="font-bold text-sm">Xác thực mật khẩu Máy Giáo Viên</h3>
                 <p className="text-[11px] text-slate-500">
-                  {authModal === "teacher"
-                    ? "Nhập mật khẩu để chuyển sang giao diện Giáo viên"
-                    : "Nhập mật khẩu để ngắt kết nối máy học sinh"}
+                  {connected
+                    ? "Mật khẩu sẽ được đối chiếu trực tiếp với Máy Giáo Viên"
+                    : "Nhập mật khẩu quản trị để tiếp tục"}
                 </p>
               </div>
             </div>
@@ -388,9 +460,9 @@ export const StudentMode: React.FC<StudentModeProps> = ({
                 setPwdError(null);
               }}
               onKeyDown={(e) => {
-                if (e.key === "Enter") verifyAdminAction();
+                if (e.key === "Enter") void verifyAdminAction();
               }}
-              placeholder="Nhập mật khẩu quản trị..."
+              placeholder="Nhập mật khẩu chuyển đổi..."
               className="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:ring-2 focus:ring-blue-500"
             />
 
@@ -406,10 +478,11 @@ export const StudentMode: React.FC<StudentModeProps> = ({
               </button>
               <button
                 type="button"
-                onClick={verifyAdminAction}
-                className="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white"
+                disabled={verifying}
+                onClick={() => void verifyAdminAction()}
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white"
               >
-                Xác nhận
+                {verifying ? "Đang đối chiếu..." : "Xác nhận"}
               </button>
             </div>
           </div>

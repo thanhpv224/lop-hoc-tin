@@ -48,14 +48,14 @@ const GUIDE_SECTIONS: GuideSection[] = [
           "Mở phần mềm bằng quyền Administrator ở lần đầu, vào Cài đặt → bấm 'Mở cổng Firewall LAN (TCP 5600 / UDP 5601)' để mở luồng dò tìm IP tự động 2 chiều đa card mạng.",
       },
       {
-        heading: "Thiết lập Máy Học sinh",
+        heading: "Thiết lập vai trò ngay lần mở đầu tiên",
         detail:
-          "Bấm nút 'Máy Học Sinh' ở góc trên phải, nhập Tên máy (VD: MAY-01) và Họ tên học sinh, để trống ô IP Giáo viên để phần mềm tự động dò tìm trong mạng LAN, sau đó bấm 'Kết nối lớp học'. Phần mềm sẽ tự ghi nhớ vai trò Học sinh cho các lần mở sau.",
+          "Khi cài mới mở phần mềm lần đầu, hệ thống hiển thị 2 lựa chọn: Máy Giáo Viên hoặc Máy Học Sinh. Nếu chọn Máy Giáo Viên sẽ mở toàn bộ tính năng và đặt Mật khẩu phòng máy + Mật khẩu chuyển đổi. Nếu chọn Máy Học Sinh sẽ chỉ hiển thị giao diện kết nối gọn nhẹ và tự ẩn vào khay hệ thống (System Tray).",
       },
       {
-        heading: "Bảo vệ mật khẩu chuyển đổi Học sinh → Giáo viên",
+        heading: "Khay hệ thống (System Tray) & Xác thực mật khẩu với Máy Giáo Viên",
         detail:
-          "Để tránh học sinh tự thoát về giao diện Giáo viên hoặc tự ngắt kết nối, nút 'Về Giáo viên' và 'Ngắt kết nối (GV)' đều yêu cầu Mật khẩu quản trị (mặc định: LopHocTin@2026 — đổi trong Cài đặt).",
+          "Trên Máy Học Sinh, ứng dụng tự ẩn vào khay hệ thống góc dưới phải (bấm biểu tượng để mở lại, hoặc tự động bật lên khi Giáo viên phát bài / trình chiếu / trò chơi / nhắn tin). Khi bấm 'Về GV' hoặc 'Ngắt kết nối', mật khẩu sẽ được đối chiếu trực tiếp với mật khẩu trên Máy Giáo Viên — đúng mới cho chuyển đổi.",
       },
     ],
   },
@@ -66,9 +66,9 @@ const GUIDE_SECTIONS: GuideSection[] = [
     summary: "Theo dõi toàn bộ màn hình phòng máy, trình chiếu bài giảng mượt mà.",
     steps: [
       {
-        heading: "Giám sát lưới màn hình trực tiếp",
+        heading: "Giám sát lưới màn hình & Xem phóng to HD 1440p sắc nét",
         detail:
-          "Xem màn hình thu nhỏ của tất cả máy học sinh đang trực tuyến. Kéo thanh trượt 'Cỡ ảnh' ở góc dưới trái để điều chỉnh cỡ thẻ (Nhỏ / Vừa / Lớn). Nhấp đúp vào 1 máy để phóng to.",
+          "Lưới giám sát hiển thị ảnh rõ nét (480p). Khi nhấp đúp phóng to hoặc bấm 'Xem HD máy HS', máy học sinh tự động chuyển sang luồng HD 1440p (chất lượng cao) để giáo viên nhìn rõ từng thao tác và chữ học sinh đang gõ.",
       },
       {
         heading: "Trình chiếu màn hình Giáo viên & Dừng an toàn",
@@ -194,24 +194,24 @@ const GUIDE_SECTIONS: GuideSection[] = [
   },
   {
     id: "files",
-    title: "8. Nhóm Tệp & Liên lạc",
+    title: "8. Tài liệu - Bài Tập & Liên lạc",
     icon: FolderUp,
-    summary: "Phát tài liệu 1 chạm, thu bài tự động nén ZIP và nhắn tin tức thời.",
+    summary: "Gửi tài liệu vào Desktop\\Tài liệu học và thu bài từ Desktop\\Bài tập học sinh làm.",
     steps: [
       {
-        heading: "Truyền tệp (Phát bài)",
+        heading: "Gửi tài liệu → Desktop\\Tài liệu học",
         detail:
-          "Bấm 'Truyền tệp' và chọn tệp bài tập (.docx, .sb3, .py, hình ảnh...). Tệp được mã hóa AES-256-GCM và tự lưu vào Desktop\\TaiLieu_LopHocTin trên máy học sinh.",
+          "Mở tab 'Tài liệu - Bài Tập' → bấm 'Gửi → Tài liệu học' và chọn tệp (.docx, .sb3, .py, hình ảnh...). Tệp được mã hóa AES-256-GCM và tự lưu vào thư mục Desktop\\Tài liệu học trên máy học sinh.",
       },
       {
-        heading: "Thu bài tự động (ZIP)",
+        heading: "Thu bài tập / bài thi ← Desktop\\Bài tập học sinh làm",
         detail:
-          "Học sinh lưu bài trong thư mục quy định trên Desktop (mặc định: BaiTap). Giáo viên bấm 'Thu bài' → từng máy tự nén ZIP gửi về Desktop\\LopHocTin_ThuBai phân theo từng tên máy.",
+          "Học sinh lưu bài trong thư mục Desktop\\Bài tập học sinh làm. Giáo viên bấm 'Thu ← Bài tập HS làm' → từng máy tự nén ZIP gửi về Desktop\\LopHocTin_ThuBai phân theo từng tên máy.",
       },
       {
         heading: "Gửi tin nhắn",
         detail:
-          "Gửi thông báo hoặc yêu cầu bài tập hiện nổi ngay trên màn hình các máy học sinh đã chọn.",
+          "Gửi thông báo hoặc yêu cầu bài tập hiện nổi ngay trên màn hình các máy học sinh đã chọn (tự đánh thức cửa sổ nếu đang ẩn dưới khay hệ thống).",
       },
     ],
   },
