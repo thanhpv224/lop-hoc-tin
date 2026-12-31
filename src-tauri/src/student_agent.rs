@@ -181,6 +181,11 @@ impl StudentAgent {
                             let _ = set_input_locked(on);
                             let _ = app.emit("student-lock", on);
                         }
+                        "input_lock" => {
+                            let on = pkt.header.payload.get("on").and_then(|v| v.as_bool()).unwrap_or(true);
+                            let _ = set_input_locked(on);
+                            let _ = app.emit("student-input-lock", on);
+                        }
                         "internet" => {
                             let block = pkt.header.payload.get("block").and_then(|v| v.as_bool()).unwrap_or(true);
                             let _ = set_internet_blocked(block);
@@ -299,6 +304,7 @@ impl StudentAgent {
                 let _ = set_input_locked(false);
                 let _ = app.emit("broadcast-stop", ());
                 let _ = app.emit("student-lock", false);
+                let _ = app.emit("student-input-lock", false);
                 let _ = app.emit("student-status", serde_json::json!({ "connected": false }));
                 tokio::time::sleep(Duration::from_secs(2)).await;
             }

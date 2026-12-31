@@ -18,6 +18,8 @@ import {
   Globe,
   GraduationCap,
   HelpCircle,
+  Keyboard,
+  KeyboardOff,
   KeyRound,
   LayoutGrid,
   Library,
@@ -396,6 +398,23 @@ export function App() {
     showToast(`${on ? "Đã khóa" : "Đã mở khóa"} ${targetIds.length} máy học sinh`);
   };
 
+  const handleInputLock = async (on: boolean, customIds?: string[]) => {
+    const ids = customIds ?? targetIds;
+    if (ids.length === 0) {
+      showToast("Chưa có máy học sinh trực tuyến nào!");
+      return;
+    }
+    await sendClassroomCommand(ids, "input_lock", { on });
+    setStudents(await getStudents());
+    const scope =
+      customIds
+        ? "máy đang xem"
+        : selectedIds.length > 0
+        ? `${ids.length} máy đã đánh dấu`
+        : `tất cả ${ids.length} máy`;
+    showToast(`${on ? "Đã khóa chuột & bàn phím" : "Đã mở chuột & bàn phím"} cho ${scope}`);
+  };
+
   const handleInternet = async (block: boolean) => {
     await sendClassroomCommand(targetIds, "internet", { block });
     setStudents(await getStudents());
@@ -725,6 +744,8 @@ export function App() {
               <div className="flex items-center gap-0.5">
                 <RibbonBtn icon={Lock} label="Khóa máy" colorClass="text-teal-700 dark:text-teal-400" onClick={() => handleLock(true)} />
                 <RibbonBtn icon={Unlock} label="Mở khóa" colorClass="text-teal-700 dark:text-teal-400" onClick={() => handleLock(false)} />
+                <RibbonBtn icon={KeyboardOff} label="Khóa chuột phím" colorClass="text-orange-600 dark:text-orange-400" onClick={() => handleInputLock(true)} />
+                <RibbonBtn icon={Keyboard} label="Mở chuột phím" colorClass="text-teal-700 dark:text-teal-400" onClick={() => handleInputLock(false)} />
                 <RibbonBtn icon={WifiOff} label="Chặn mạng" colorClass="text-teal-700 dark:text-teal-400" onClick={() => handleInternet(true)} />
                 <RibbonBtn icon={Globe} label="Mở mạng" colorClass="text-teal-700 dark:text-teal-400" onClick={() => handleInternet(false)} />
                 <RibbonBtn icon={VolumeX} label="Tắt/Bật loa" colorClass="text-teal-700 dark:text-teal-400" onClick={handleMuteToggle} />
@@ -1509,13 +1530,29 @@ export function App() {
                   {zoomStudent.student_name} • {zoomStudent.ip}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => void closeStudentZoom()}
-                className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const current = students.find((x) => x.id === zoomStudent.id);
+                    const next = !(current?.input_locked ?? zoomStudent.input_locked);
+                    void handleInputLock(next, [zoomStudent.id]);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-orange-50 dark:bg-orange-950/50 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-800 text-xs font-bold flex items-center gap-1.5"
+                >
+                  <KeyboardOff className="w-3.5 h-3.5" />
+                  {(students.find((x) => x.id === zoomStudent.id)?.input_locked ?? zoomStudent.input_locked)
+                    ? "Mở chuột & phím"
+                    : "Khóa chuột & phím"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void closeStudentZoom()}
+                  className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
             <div className="aspect-video max-h-[78vh] w-full bg-slate-950 flex items-center justify-center">
               {zoomHdFrame || zoomStudent.thumbnail_b64 ? (

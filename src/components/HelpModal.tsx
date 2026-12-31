@@ -89,9 +89,9 @@ const GUIDE_SECTIONS: GuideSection[] = [
     summary: "Giữ trật tự phòng máy chỉ với 1 cú bấm chuột.",
     steps: [
       {
-        heading: "Khóa máy & Mở khóa",
+        heading: "Khóa máy (che màn hình) & Khóa chuột phím (giữ nguyên màn hình)",
         detail:
-          "Bấm 'Khóa máy' để phủ màn hình chờ và khóa thao tác chuột/bàn phím khi giảng bài. Bấm 'Mở khóa' để học sinh tiếp tục thực hành.",
+          "• Khóa máy: Phủ màn hình chờ toàn màn hình và khóa thao tác.\n• Khóa chuột phím / Mở chuột phím: Giữ nguyên màn hình bài học đang mở nhưng đóng băng chuột & bàn phím trên từng máy được đánh dấu (hoặc toàn bộ lớp nếu chưa chọn máy nào) để học sinh tập trung nghe giảng. Khi mở khóa, chuột phím hoạt động bình thường trở lại ngay lập tức và không tốn tài nguyên nền.",
       },
       {
         heading: "Chặn / Mở Internet (giữ nguyên LAN)",

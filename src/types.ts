@@ -8,6 +8,7 @@ export interface StudentInfo {
   ip: string;
   online: boolean;
   locked: boolean;
+  input_locked: boolean;
   internet_blocked: boolean;
   muted: boolean;
   hand_raised: boolean;

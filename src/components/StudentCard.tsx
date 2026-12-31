@@ -5,6 +5,7 @@ import React from "react";
 import {
   Check,
   Hand,
+  KeyboardOff,
   Lock,
   Monitor,
   Maximize2,
@@ -81,6 +82,14 @@ export const StudentCard: React.FC<StudentCardProps> = ({
               className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold shadow animate-pulse"
             >
               <Hand className="w-3 h-3" /> Giơ tay
+            </span>
+          )}
+          {student.input_locked && (
+            <span
+              title="Đang khóa chuột & bàn phím"
+              className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-orange-500 text-white text-[10px] font-bold shadow"
+            >
+              <KeyboardOff className="w-3 h-3" />
             </span>
           )}
           {student.broadcasting && (

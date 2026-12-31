@@ -27,6 +27,7 @@ pub struct StudentInfo {
     pub ip: String,
     pub online: bool,
     pub locked: bool,
+    pub input_locked: bool,
     pub internet_blocked: bool,
     pub muted: bool,
     pub hand_raised: bool,
@@ -161,6 +162,10 @@ impl TeacherServer {
             match cmd {
                 "lock" => {
                     client.info.locked = payload.get("on").and_then(|v| v.as_bool()).unwrap_or(true);
+                }
+                "input_lock" => {
+                    client.info.input_locked =
+                        payload.get("on").and_then(|v| v.as_bool()).unwrap_or(true);
                 }
                 "internet" => {
                     client.info.internet_blocked =
@@ -327,6 +332,7 @@ async fn handle_student_conn(
         ip: ip.clone(),
         online: true,
         locked: false,
+        input_locked: false,
         internet_blocked: false,
         muted: false,
         hand_raised: false,

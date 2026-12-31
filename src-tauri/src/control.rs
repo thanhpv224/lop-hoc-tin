@@ -4,15 +4,89 @@
 
 use std::net::UdpSocket;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-/// Enables or disables keyboard/mouse input on demand (Windows).
-/// Unlike the legacy Python implementation, no permanent low-level hook or 3s reinstall loop is used.
+static INPUT_HOOK_ACTIVE: AtomicBool = AtomicBool::new(false);
+static INPUT_HOOK_THREAD_ID: AtomicU32 = AtomicU32::new(0);
+
+#[cfg(windows)]
+unsafe extern "system" fn low_level_block_proc(
+    code: i32,
+    wparam: windows_sys::Win32::Foundation::WPARAM,
+    lparam: windows_sys::Win32::Foundation::LPARAM,
+) -> windows_sys::Win32::Foundation::LRESULT {
+    if code >= 0 && INPUT_HOOK_ACTIVE.load(Ordering::Relaxed) {
+        return 1; // Swallow mouse/keyboard event while locked
+    }
+    windows_sys::Win32::UI::WindowsAndMessaging::CallNextHookEx(
+        std::ptr::null_mut(),
+        code,
+        wparam,
+        lparam,
+    )
+}
+
+/// Enables or disables keyboard & mouse input ON DEMAND (Windows).
+/// Uses BOTH BlockInput (if elevated) AND an on-demand WH_KEYBOARD_LL + WH_MOUSE_LL hook thread
+/// that is ONLY created when locked=true and completely unhooked & terminated when locked=false
+/// (0% overhead when unlocked, works even for Standard User accounts!).
 pub fn set_input_locked(locked: bool) -> Result<(), String> {
     #[cfg(windows)]
-    unsafe {
-        let ok = windows_sys::Win32::UI::Input::KeyboardAndMouse::BlockInput(if locked { 1 } else { 0 });
-        if ok == 0 {
-            return Err("BlockInput yêu cầu quyền Administrator".to_string());
+    {
+        use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::BlockInput;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            GetMessageW, PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx, MSG,
+            WH_KEYBOARD_LL, WH_MOUSE_LL, WM_QUIT,
+        };
+
+        unsafe {
+            let _ = BlockInput(if locked { 1 } else { 0 });
+        }
+
+        if locked {
+            if !INPUT_HOOK_ACTIVE.swap(true, Ordering::SeqCst) {
+                std::thread::spawn(|| unsafe {
+                    let tid = GetCurrentThreadId();
+                    INPUT_HOOK_THREAD_ID.store(tid, Ordering::SeqCst);
+
+                    let kb_hook = SetWindowsHookExW(
+                        WH_KEYBOARD_LL,
+                        Some(low_level_block_proc),
+                        std::ptr::null_mut(),
+                        0,
+                    );
+                    let ms_hook = SetWindowsHookExW(
+                        WH_MOUSE_LL,
+                        Some(low_level_block_proc),
+                        std::ptr::null_mut(),
+                        0,
+                    );
+
+                    let mut msg: MSG = std::mem::zeroed();
+                    while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+                        if !INPUT_HOOK_ACTIVE.load(Ordering::SeqCst) {
+                            break;
+                        }
+                    }
+
+                    if !kb_hook.is_null() {
+                        let _ = UnhookWindowsHookEx(kb_hook);
+                    }
+                    if !ms_hook.is_null() {
+                        let _ = UnhookWindowsHookEx(ms_hook);
+                    }
+                    INPUT_HOOK_THREAD_ID.store(0, Ordering::SeqCst);
+                });
+            }
+        } else {
+            INPUT_HOOK_ACTIVE.store(false, Ordering::SeqCst);
+            let tid = INPUT_HOOK_THREAD_ID.load(Ordering::SeqCst);
+            if tid != 0 {
+                unsafe {
+                    let _ = PostThreadMessageW(tid, WM_QUIT, 0, 0);
+                }
+            }
         }
     }
     #[cfg(not(windows))]

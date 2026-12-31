@@ -53,6 +53,7 @@ export const StudentMode: React.FC<StudentModeProps> = ({
   const [connected, setConnected] = useState(false);
   const [connectedTarget, setConnectedTarget] = useState<string | null>(null);
   const [locked, setLocked] = useState(false);
+  const [inputLocked, setInputLocked] = useState(false);
   const [handRaised, setHandRaised] = useState(false);
   const [broadcastImg, setBroadcastImg] = useState<string | null>(null);
   const [teacherMsg, setTeacherMsg] = useState<string | null>(null);
@@ -129,6 +130,11 @@ export const StudentMode: React.FC<StudentModeProps> = ({
       cleanups.push(
         await listenEvent<boolean>("student-lock", (on) => {
           setLocked(on);
+        })
+      );
+      cleanups.push(
+        await listenEvent<boolean>("student-input-lock", (on) => {
+          setInputLocked(on);
         })
       );
       cleanups.push(
@@ -326,6 +332,12 @@ export const StudentMode: React.FC<StudentModeProps> = ({
             </button>
           </div>
         </div>
+
+        {inputLocked && (
+          <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs font-bold">
+            🔒 Giáo viên đang tạm khóa chuột &amp; bàn phím — Vui lòng tập trung nghe giảng!
+          </div>
+        )}
 
         {teacherMsg && (
           <div className="p-3 rounded-2xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-200 text-xs font-medium">
