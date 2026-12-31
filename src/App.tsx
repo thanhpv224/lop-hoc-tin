@@ -128,7 +128,67 @@ export function App() {
   const [classes, setClasses] = useState<string[]>(["6A1", "6A2", "7A1", "10A1"]);
   const [activeClass, setActiveClass] = useState<string>("6A2");
   const [newClassInput, setNewClassInput] = useState("");
-  const [seatCols, setSeatCols] = useState(4);
+  const [seatLayout, setSeatLayout] = useState<"grid" | "ushape">(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("lht_seatmap_v1") || "{}");
+      return saved.layout === "ushape" ? "ushape" : "grid";
+    } catch {
+      return "grid";
+    }
+  });
+  const [seatCols, setSeatCols] = useState<number>(() => {
+    try {
+      return Number(JSON.parse(localStorage.getItem("lht_seatmap_v1") || "{}").cols) || 4;
+    } catch {
+      return 4;
+    }
+  });
+  const [seatRows, setSeatRows] = useState<number>(() => {
+    try {
+      return Number(JSON.parse(localStorage.getItem("lht_seatmap_v1") || "{}").rows) || 5;
+    } catch {
+      return 5;
+    }
+  });
+  const [uLeft, setULeft] = useState<number>(() => {
+    try {
+      return Number(JSON.parse(localStorage.getItem("lht_seatmap_v1") || "{}").uLeft) || 6;
+    } catch {
+      return 6;
+    }
+  });
+  const [uBottom, setUBottom] = useState<number>(() => {
+    try {
+      return Number(JSON.parse(localStorage.getItem("lht_seatmap_v1") || "{}").uBottom) || 5;
+    } catch {
+      return 5;
+    }
+  });
+  const [uRight, setURight] = useState<number>(() => {
+    try {
+      return Number(JSON.parse(localStorage.getItem("lht_seatmap_v1") || "{}").uRight) || 6;
+    } catch {
+      return 6;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "lht_seatmap_v1",
+        JSON.stringify({
+          layout: seatLayout,
+          cols: seatCols,
+          rows: seatRows,
+          uLeft,
+          uBottom,
+          uRight,
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }, [seatLayout, seatCols, seatRows, uLeft, uBottom, uRight]);
 
   const [sysInfo, setSysInfo] = useState<SystemInfo>({
     app_name: "Lớp Học Tin",
@@ -1354,52 +1414,217 @@ export function App() {
                 </div>
               )}
 
-              {settingsTab === "seatmap" && (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-500">
-                      Sơ đồ vị trí máy lớp <strong>{activeClass}</strong> ({students.length} máy)
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <span>Số cột:</span>
-                      {[3, 4, 5, 6].map((c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          onClick={() => setSeatCols(c)}
-                          className={`px-2.5 py-1 rounded-lg font-bold ${
-                            seatCols === c
-                              ? "bg-pink-600 text-white"
-                              : "bg-slate-100 dark:bg-slate-800"
-                          }`}
-                        >
-                          {c}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="p-3 rounded-2xl bg-blue-600 text-white text-center text-xs font-bold">
-                    🖥️ BÀN GIÁO VIÊN — BẢNG / MÁY CHIẾU
-                  </div>
-                  <div
-                    className="grid gap-3"
-                    style={{ gridTemplateColumns: `repeat(${seatCols}, minmax(0, 1fr))` }}
-                  >
-                    {students.map((s) => (
-                      <div
-                        key={s.id}
-                        className="p-3 rounded-2xl border bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-center space-y-1"
+              {settingsTab === "seatmap" && (() => {
+                const renderSeatSlot = (index: number, labelPrefix = "Vị trí") => {
+                  const s = students[index];
+                  if (s) {
+                    return (
+                      <button
+                        key={`seat-${index}`}
+                        type="button"
+                        onClick={() => {
+                          setSettingsOpen(false);
+                          void openStudentZoom(s);
+                        }}
+                        className="p-2.5 rounded-xl border bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 hover:border-blue-500 text-center space-y-0.5 transition-all"
                       >
-                        <div className="text-xs font-extrabold">{s.machine_name}</div>
-                        <div className="text-[11px] text-slate-600 dark:text-slate-300 truncate">
-                          {s.student_name || "Chưa gán tên"}
+                        <div className="text-xs font-extrabold text-emerald-800 dark:text-emerald-300 truncate">
+                          {s.machine_name}
                         </div>
-                        <div className="text-[10px] font-mono text-slate-400">{s.ip}</div>
+                        <div className="text-[11px] text-slate-600 dark:text-slate-300 truncate">
+                          {s.student_name || "Trực tuyến"}
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-400">
+                          {s.ip.split(".").pop()}
+                        </div>
+                      </button>
+                    );
+                  }
+                  return (
+                    <div
+                      key={`empty-${index}`}
+                      className="p-2.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 text-center space-y-0.5 opacity-70"
+                    >
+                      <div className="text-[11px] font-bold text-slate-500">
+                        {labelPrefix} {index + 1}
                       </div>
-                    ))}
+                      <div className="text-[10px] text-slate-400">Trống</div>
+                    </div>
+                  );
+                };
+
+                const totalGridSeats = Math.max(1, seatRows * seatCols);
+                const totalUSeats = Math.max(0, uLeft) + Math.max(0, uBottom) + Math.max(0, uRight);
+
+                return (
+                  <div className="space-y-4">
+                    {/* Layout Mode Switcher + Dimensions */}
+                    <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setSeatLayout("grid")}
+                            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+                              seatLayout === "grid"
+                                ? "bg-blue-600 text-white shadow-sm"
+                                : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                            }`}
+                          >
+                            Kiểu Lưới (Hàng × Cột)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSeatLayout("ushape")}
+                            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+                              seatLayout === "ushape"
+                                ? "bg-pink-600 text-white shadow-sm"
+                                : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                            }`}
+                          >
+                            Kiểu Vòng cung chữ U (3 cạnh)
+                          </button>
+                        </div>
+                        <span className="text-xs text-slate-500">
+                          Lớp <strong>{activeClass}</strong> • Đã kết nối{" "}
+                          <strong>{students.length}</strong> /{" "}
+                          <strong>{seatLayout === "grid" ? totalGridSeats : totalUSeats}</strong> vị trí
+                        </span>
+                      </div>
+
+                      {seatLayout === "grid" ? (
+                        <div className="flex flex-wrap items-center gap-4 text-xs">
+                          <label className="flex items-center gap-2 font-semibold">
+                            <span>Số hàng:</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={12}
+                              value={seatRows}
+                              onChange={(e) => setSeatRows(Math.min(12, Math.max(1, Number(e.target.value) || 1)))}
+                              className="w-16 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold text-center"
+                            />
+                          </label>
+                          <label className="flex items-center gap-2 font-semibold">
+                            <span>Số cột:</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={10}
+                              value={seatCols}
+                              onChange={(e) => setSeatCols(Math.min(10, Math.max(1, Number(e.target.value) || 1)))}
+                              className="w-16 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold text-center"
+                            />
+                          </label>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-4 text-xs">
+                          <label className="flex items-center gap-2 font-semibold">
+                            <span>Cạnh trái:</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={20}
+                              value={uLeft}
+                              onChange={(e) => setULeft(Math.min(20, Math.max(0, Number(e.target.value) || 0)))}
+                              className="w-16 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold text-center"
+                            />
+                            <span>máy</span>
+                          </label>
+                          <label className="flex items-center gap-2 font-semibold">
+                            <span>Cạnh đáy (giữa):</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={15}
+                              value={uBottom}
+                              onChange={(e) => setUBottom(Math.min(15, Math.max(0, Number(e.target.value) || 0)))}
+                              className="w-16 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold text-center"
+                            />
+                            <span>máy</span>
+                          </label>
+                          <label className="flex items-center gap-2 font-semibold">
+                            <span>Cạnh phải:</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={20}
+                              value={uRight}
+                              onChange={(e) => setURight(Math.min(20, Math.max(0, Number(e.target.value) || 0)))}
+                              className="w-16 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold text-center"
+                            />
+                            <span>máy</span>
+                          </label>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Teacher Desk */}
+                    <div className="p-2.5 rounded-2xl bg-blue-600 text-white text-center text-xs font-bold tracking-wide">
+                      🖥️ BÀN GIÁO VIÊN — BẢNG / MÁY CHIẾU
+                    </div>
+
+                    {/* Grid Layout OR U-Shape Layout */}
+                    {seatLayout === "grid" ? (
+                      <div
+                        className="grid gap-2.5"
+                        style={{ gridTemplateColumns: `repeat(${seatCols}, minmax(0, 1fr))` }}
+                      >
+                        {Array.from({ length: totalGridSeats }, (_, idx) => renderSeatSlot(idx, "Máy"))}
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-12 gap-3 items-start">
+                          {/* Left Side Column */}
+                          <div className="col-span-3 space-y-2">
+                            <div className="text-[10px] font-bold text-center text-slate-400 uppercase">
+                              Cạnh trái ({uLeft})
+                            </div>
+                            {Array.from({ length: uLeft }, (_, i) => renderSeatSlot(i, "Trái"))}
+                          </div>
+
+                          {/* Center Open Space */}
+                          <div className="col-span-6 h-full min-h-[160px] rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 flex flex-col items-center justify-center text-center p-4 text-xs text-slate-400">
+                            <div className="font-bold text-slate-500 dark:text-slate-300">
+                              Không gian trung tâm phòng máy
+                            </div>
+                            <div className="text-[11px] mt-1">
+                              Bấm vào bất kỳ máy xanh nào để xem màn hình HD
+                            </div>
+                          </div>
+
+                          {/* Right Side Column */}
+                          <div className="col-span-3 space-y-2">
+                            <div className="text-[10px] font-bold text-center text-slate-400 uppercase">
+                              Cạnh phải ({uRight})
+                            </div>
+                            {Array.from({ length: uRight }, (_, i) =>
+                              renderSeatSlot(uLeft + uBottom + i, "Phải")
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Bottom Arc Row */}
+                        {uBottom > 0 && (
+                          <div className="space-y-1.5 pt-1">
+                            <div className="text-[10px] font-bold text-center text-slate-400 uppercase">
+                              Cạnh đáy vòng cung ({uBottom})
+                            </div>
+                            <div
+                              className="grid gap-2.5"
+                              style={{ gridTemplateColumns: `repeat(${uBottom}, minmax(0, 1fr))` }}
+                            >
+                              {Array.from({ length: uBottom }, (_, i) =>
+                                renderSeatSlot(uLeft + i, "Đáy")
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {settingsTab === "update" && (
                 <div className="space-y-4">

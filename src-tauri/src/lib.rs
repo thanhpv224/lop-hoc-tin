@@ -61,7 +61,7 @@ fn get_system_info(state: State<'_, AppState>) -> SystemInfo {
 
     SystemInfo {
         app_name: "Lớp Học Tin".to_string(),
-        version: "2.2.2".to_string(),
+        version: "2.2.3".to_string(),
         author: "Phạm Văn Thành (thanhpv)".to_string(),
         local_ip,
         hostname,

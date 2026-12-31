@@ -117,9 +117,9 @@ const GUIDE_SECTIONS: GuideSection[] = [
           "Bấm 'Quản lý lớp' để thêm mới hoặc xóa các lớp dạy (6A1, 6A2, 10A1...), chọn nhanh 'Lớp đang học' ngay trên thanh trạng thái màu xanh.",
       },
       {
-        heading: "Sơ đồ phòng máy",
+        heading: "Sơ đồ phòng máy (Kiểu Lưới Hàng×Cột hoặc Vòng cung chữ U)",
         detail:
-          "Bấm 'Sơ đồ phòng máy' để xem bố trí bàn giáo viên và lưới máy học sinh theo số cột tùy chỉnh (3, 4, 5 hoặc 6 cột).",
+          "Vào Cài đặt → Sơ đồ phòng máy để chọn bố cục thực tế của phòng Tin học: Kiểu Lưới (nhập Số hàng × Số cột) hoặc Kiểu Vòng cung chữ U (nhập số lượng máy theo từng cạnh: Cạnh trái, Cạnh đáy giữa, Cạnh phải). Cấu hình tự động lưu và bấm trực tiếp vào từng máy để xem màn hình HD.",
       },
     ],
   },
