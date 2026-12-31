@@ -196,17 +196,22 @@ const GUIDE_SECTIONS: GuideSection[] = [
     id: "files",
     title: "8. Tài liệu - Bài Tập & Liên lạc",
     icon: FolderUp,
-    summary: "Gửi tài liệu vào Desktop\\Tài liệu học và thu bài từ Desktop\\Bài tập học sinh làm.",
+    summary: "Tạo nhanh thư mục Desktop, gửi tài liệu vào Tài liệu học và tự động thu bài về Desktop\\Bài tập HS làm.",
     steps: [
+      {
+        heading: "Tạo thư mục HS (Tài liệu học & Bài tập HS làm)",
+        detail:
+          "Mở tab 'Tài liệu - Bài Tập' → bấm 'Tạo thư mục HS'. Phần mềm sẽ đồng loạt tạo sẵn 2 thư mục 'Tài liệu học' và 'Bài tập HS làm' trên Desktop của tất cả các máy học sinh đang chọn.",
+      },
       {
         heading: "Gửi tài liệu → Desktop\\Tài liệu học",
         detail:
-          "Mở tab 'Tài liệu - Bài Tập' → bấm 'Gửi → Tài liệu học' và chọn tệp (.docx, .sb3, .py, hình ảnh...). Tệp được mã hóa AES-256-GCM và tự lưu vào thư mục Desktop\\Tài liệu học trên máy học sinh.",
+          "Bấm 'Gửi → Tài liệu học' và chọn tệp (.docx, .sb3, .py, hình ảnh...). Tệp được mã hóa AES-256-GCM và tự lưu vào thư mục Desktop\\Tài liệu học trên máy học sinh.",
       },
       {
-        heading: "Thu bài tập / bài thi ← Desktop\\Bài tập học sinh làm",
+        heading: "Thu bài tự động ← Desktop\\Bài tập HS làm",
         detail:
-          "Học sinh lưu bài trong thư mục Desktop\\Bài tập học sinh làm. Giáo viên bấm 'Thu ← Bài tập HS làm' → từng máy tự nén ZIP gửi về Desktop\\LopHocTin_ThuBai phân theo từng tên máy.",
+          "Học sinh lưu bài trong thư mục Desktop\\Bài tập HS làm. Giáo viên bấm 'Thu ← Bài tập HS làm' → các máy học sinh tự nén ZIP gửi về, hệ thống tự động tạo thư mục Desktop\\Bài tập HS làm trên máy giáo viên (nếu chưa có) và giải nén gọn theo từng tên máy/học sinh. Bấm 'Mở thư mục thu bài' để xem ngay.",
       },
       {
         heading: "Gửi tin nhắn",

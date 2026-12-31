@@ -232,15 +232,67 @@ impl StudentAgent {
                                 );
                             }
                         }
+                        "create_folders" => {
+                            let default_folders = vec![
+                                "Tài liệu học".to_string(),
+                                "Bài tập HS làm".to_string(),
+                            ];
+                            let folders: Vec<String> = pkt
+                                .header
+                                .payload
+                                .get("folders")
+                                .and_then(|v| v.as_array())
+                                .map(|arr| {
+                                    arr.iter()
+                                        .filter_map(|x| x.as_str().map(|s| s.trim().to_string()))
+                                        .filter(|s| {
+                                            !s.is_empty()
+                                                && !s.contains("..")
+                                                && !s.contains('\\')
+                                                && !s.contains('/')
+                                        })
+                                        .collect::<Vec<_>>()
+                                })
+                                .filter(|v| !v.is_empty())
+                                .unwrap_or(default_folders);
+
+                            let desktop = desktop_dir();
+                            let mut created = Vec::new();
+                            for name in &folders {
+                                if fs::create_dir_all(desktop.join(name)).is_ok() {
+                                    created.push(name.clone());
+                                }
+                            }
+                            let _ = tx
+                                .send((
+                                    PacketHeader {
+                                        cmd: "folders_created".to_string(),
+                                        payload: serde_json::json!({ "folders": created }),
+                                    },
+                                    Vec::new(),
+                                ))
+                                .await;
+                        }
                         "collect_work" => {
                             let folder = pkt
                                 .header
                                 .payload
                                 .get("folder")
                                 .and_then(|v| v.as_str())
-                                .unwrap_or("Bài tập học sinh làm")
+                                .unwrap_or("Bài tập HS làm")
                                 .to_string();
-                            let src = desktop_dir().join(&folder);
+                            let desktop = desktop_dir();
+                            let mut src = desktop.join(&folder);
+                            if !src.exists() && folder == "Bài tập HS làm" {
+                                let legacy = desktop.join("Bài tập học sinh làm");
+                                if legacy.exists() {
+                                    src = legacy;
+                                } else {
+                                    let _ = fs::create_dir_all(&src);
+                                }
+                            } else if !src.exists() {
+                                let _ = fs::create_dir_all(&src);
+                            }
                             if let Ok(Ok(zip_bytes)) =
                                 tokio::task::spawn_blocking(move || zip_folder_to_bytes(&src)).await
                             {

@@ -122,9 +122,19 @@ export async function pickAndDistributeFile(ids: string[]): Promise<{ sent: numb
   return { sent, path: selected };
 }
 
+export async function createStudentFolders(ids: string[]): Promise<number> {
+  if (!isTauriRuntime()) return ids.length;
+  return invoke<number>("create_student_folders", { ids });
+}
+
 export async function collectWork(ids: string[], folderName: string): Promise<number> {
   if (!isTauriRuntime()) return ids.length;
   return invoke<number>("collect_work", { ids, folderName });
+}
+
+export async function openTeacherCollectFolder(): Promise<string> {
+  if (!isTauriRuntime()) return "Desktop\\Bài tập HS làm";
+  return invoke<string>("open_teacher_collect_folder");
 }
 
 export async function startStudentAgent(params: {

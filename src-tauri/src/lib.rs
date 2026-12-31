@@ -64,7 +64,7 @@ fn get_system_info(state: State<'_, AppState>) -> SystemInfo {
 
     SystemInfo {
         app_name: "Lớp Học Tin".to_string(),
-        version: "2.2.5".to_string(),
+        version: "2.2.6".to_string(),
         author: "Phạm Văn Thành (thanhpv)".to_string(),
         local_ip,
         hostname,
@@ -176,11 +176,29 @@ async fn distribute_file(
 }
 
 #[tauri::command]
+async fn create_student_folders(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+) -> Result<usize, String> {
+    Ok(state
+        .teacher
+        .send_command(
+            &ids,
+            "create_folders",
+            serde_json::json!({ "folders": ["Tài liệu học", "Bài tập HS làm"] }),
+            Vec::new(),
+        )
+        .await)
+}
+
+#[tauri::command]
 async fn collect_work(
     state: State<'_, AppState>,
     ids: Vec<String>,
     folder_name: String,
 ) -> Result<usize, String> {
+    let teacher_dest = files::desktop_dir().join("Bài tập HS làm");
+    let _ = fs::create_dir_all(&teacher_dest);
     Ok(state
         .teacher
         .send_command(
@@ -190,6 +208,20 @@ async fn collect_work(
             Vec::new(),
         )
         .await)
+}
+
+#[tauri::command]
+fn open_teacher_collect_folder() -> Result<String, String> {
+    let dest = files::desktop_dir().join("Bài tập HS làm");
+    fs::create_dir_all(&dest).map_err(|e| format!("Không thể tạo thư mục: {e}"))?;
+    let path_str = dest.to_string_lossy().to_string();
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("explorer")
+            .arg(&path_str)
+            .spawn();
+    }
+    Ok(path_str)
 }
 
 #[tauri::command]
@@ -503,7 +535,9 @@ pub fn run() {
             send_classroom_command,
             toggle_broadcast,
             distribute_file,
+            create_student_folders,
             collect_work,
+            open_teacher_collect_folder,
             push_lan_update,
             install_local_update,
             open_lan_firewall,

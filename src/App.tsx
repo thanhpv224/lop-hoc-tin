@@ -14,6 +14,7 @@ import {
   FileSpreadsheet,
   FileText,
   FolderOpen,
+  FolderPlus,
   Gamepad2,
   Globe,
   GraduationCap,
@@ -61,6 +62,7 @@ import { WakeOnLanModal } from "./components/WakeOnLanModal";
 import {
   checkAndInstallOnlineUpdate,
   collectWork,
+  createStudentFolders,
   getLicenseStatus,
   getStudents,
   getSystemInfo,
@@ -68,6 +70,7 @@ import {
   listenEvent,
   loadAppConfig,
   openLanFirewall,
+  openTeacherCollectFolder,
   pickAndDistributeFile,
   pickAndInstallLocalUpdate,
   pickAndPushLanUpdate,
@@ -249,7 +252,7 @@ export function App() {
   const [urlModalOpen, setUrlModalOpen] = useState(false);
   const [urlText, setUrlText] = useState("https://scratch.mit.edu");
   const [collectModalOpen, setCollectModalOpen] = useState(false);
-  const [collectFolder, setCollectFolder] = useState("Bài tập học sinh làm");
+  const [collectFolder, setCollectFolder] = useState("Bài tập HS làm");
   const [collectedList, setCollectedList] = useState<CollectedWorkItem[]>([]);
 
   const [toast, setToast] = useState<string | null>(null);
@@ -309,6 +312,7 @@ export function App() {
     let unsubHd: (() => void) | undefined;
     let unsubDisconnect: (() => void) | undefined;
     let unsubStudentUpd: (() => void) | undefined;
+    let unsubFolders: (() => void) | undefined;
 
     (async () => {
       const [info, cfg, lic] = await Promise.all([
@@ -355,12 +359,25 @@ export function App() {
         setZoomHdFrame(frame.b64);
       });
 
-      unsubCollect = await listenEvent<{ machine_name: string; files: number; dest: string }>(
-        "work-collected",
-        (item) => {
-          const time = new Date().toLocaleTimeString("vi-VN");
-          setCollectedList((prev) => [{ ...item, time }, ...prev]);
-          showToast(`Đã thu ${item.files} tệp từ ${item.machine_name}`);
+      unsubCollect = await listenEvent<{
+        machine_name: string;
+        student_name?: string;
+        files: number;
+        dest: string;
+      }>("work-collected", (item) => {
+        const time = new Date().toLocaleTimeString("vi-VN");
+        setCollectedList((prev) => [{ ...item, time }, ...prev]);
+        showToast(
+          item.files > 0
+            ? `Đã thu ${item.files} tệp từ ${item.machine_name} → Desktop\\Bài tập HS làm`
+            : `${item.machine_name}: Thư mục bài tập hiện đang trống (0 tệp)`
+        );
+      });
+
+      unsubFolders = await listenEvent<{ machine_name: string; folders: string[] }>(
+        "student-folders-created",
+        (ev) => {
+          showToast(`Đã tạo thư mục "${ev.folders.join('" & "')}" trên ${ev.machine_name}`);
         }
       );
 
@@ -394,6 +411,7 @@ export function App() {
       unsubHd?.();
       unsubDisconnect?.();
       unsubStudentUpd?.();
+      unsubFolders?.();
     };
   }, []);
 
@@ -661,9 +679,36 @@ export function App() {
     }
   };
 
+  const handleCreateStudentFolders = async () => {
+    if (targetIds.length === 0) {
+      showToast("Chưa có máy học sinh trực tuyến nào để tạo thư mục!");
+      return;
+    }
+    const sent = await createStudentFolders(targetIds);
+    showToast(
+      `Đã gửi lệnh tạo 2 thư mục "Tài liệu học" & "Bài tập HS làm" tới ${sent} máy học sinh`
+    );
+  };
+
   const handleCollectWork = async () => {
-    const sent = await collectWork(targetIds, collectFolder);
-    showToast(`Đang thu bài trong "Desktop\\${collectFolder}" từ ${sent} máy...`);
+    if (targetIds.length === 0) {
+      showToast("Chưa có máy học sinh trực tuyến nào để thu bài!");
+      return;
+    }
+    const folder = collectFolder.trim() || "Bài tập HS làm";
+    const sent = await collectWork(targetIds, folder);
+    showToast(
+      `Đang thu bài từ ${sent} máy về Desktop\\Bài tập HS làm (tự tạo thư mục nếu chưa có)...`
+    );
+  };
+
+  const handleOpenTeacherCollectFolder = async () => {
+    try {
+      const path = await openTeacherCollectFolder();
+      showToast(`Đã mở thư mục thu bài: ${path}`);
+    } catch (err) {
+      showToast(String(err));
+    }
   };
 
   const handlePower = async (restart: boolean) => {
@@ -1008,7 +1053,13 @@ export function App() {
         {ribbonTab === "materials" && (
           <div className="flex items-stretch gap-2 min-w-max">
             <div className="flex flex-col justify-between pr-2.5 border-r border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-0.5">
+              <div className="flex items-start gap-0.5">
+                <RibbonBtn
+                  icon={FolderPlus}
+                  label="Tạo thư mục HS"
+                  colorClass="text-emerald-700 dark:text-emerald-400"
+                  onClick={handleCreateStudentFolders}
+                />
                 <RibbonBtn
                   icon={Upload}
                   label="Gửi → Tài liệu học"
@@ -1019,11 +1070,22 @@ export function App() {
                   icon={Download}
                   label="Thu ← Bài tập HS làm"
                   colorClass="text-purple-700 dark:text-purple-400"
-                  onClick={() => setCollectModalOpen(true)}
+                  onClick={() => {
+                    setCollectModalOpen(true);
+                    if (targetIds.length > 0) {
+                      void handleCollectWork();
+                    }
+                  }}
+                />
+                <RibbonBtn
+                  icon={FolderOpen}
+                  label="Mở thư mục thu bài"
+                  colorClass="text-blue-700 dark:text-blue-400"
+                  onClick={handleOpenTeacherCollectFolder}
                 />
               </div>
               <div className="text-[10px] font-bold text-center text-purple-700 dark:text-purple-400">
-                Tài liệu - Bài Tập (Desktop HS)
+                Tài liệu - Bài Tập (Desktop)
               </div>
             </div>
 
@@ -1879,21 +1941,35 @@ export function App() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="text-xs text-slate-500">
-              Thư mục mặc định trên Desktop học sinh: <strong>Bài tập học sinh làm</strong>
+            <div className="text-xs text-slate-600 dark:text-slate-300 bg-purple-50 dark:bg-purple-950/30 border border-purple-200/70 dark:border-purple-800/60 rounded-xl p-2.5 space-y-1">
+              <div>
+                • Lấy bài từ Desktop học sinh: <strong>Desktop\{collectFolder || "Bài tập HS làm"}</strong>
+              </div>
+              <div>
+                • Tự động lưu về máy giáo viên: <strong>Desktop\Bài tập HS làm\&lt;Tên máy&gt;</strong> (tự tạo nếu chưa có)
+              </div>
             </div>
             <div className="flex gap-2">
               <input
                 value={collectFolder}
                 onChange={(e) => setCollectFolder(e.target.value)}
+                placeholder="Bài tập HS làm"
                 className="flex-1 px-3.5 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
               />
               <button
                 type="button"
                 onClick={handleCollectWork}
-                className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold"
+                className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold whitespace-nowrap"
               >
                 Thu từ {targetIds.length} máy
+              </button>
+              <button
+                type="button"
+                onClick={handleOpenTeacherCollectFolder}
+                className="px-3 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+                title="Mở thư mục Bài tập HS làm trên Desktop giáo viên"
+              >
+                <FolderOpen className="w-3.5 h-3.5" /> Mở thư mục
               </button>
             </div>
             <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 text-xs">
@@ -1904,8 +1980,14 @@ export function App() {
                   <div key={i} className="py-2 flex items-center justify-between gap-2">
                     <span className="font-bold">{item.machine_name}</span>
                     <span className="text-slate-400 truncate flex-1 font-mono">{item.dest}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 font-bold">
-                      {item.files} tệp
+                    <span
+                      className={`px-2 py-0.5 rounded-full font-bold whitespace-nowrap ${
+                        item.files > 0
+                          ? "bg-emerald-500/10 text-emerald-600"
+                          : "bg-amber-500/10 text-amber-600"
+                      }`}
+                    >
+                      {item.files > 0 ? `${item.files} tệp` : "Trống (0 tệp)"}
                     </span>
                   </div>
                 ))

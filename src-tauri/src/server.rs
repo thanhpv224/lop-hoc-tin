@@ -501,22 +501,64 @@ async fn handle_student_conn(
                 }
                 let _ = app.emit("students-changed", ());
             }
-            "work_zip" => {
-                let folder_name = pkt
+            "folders_created" => {
+                let folders: Vec<String> = pkt
                     .header
                     .payload
-                    .get("folder")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("ThuBai");
-                let dest = desktop_dir()
-                    .join("LopHocTin_ThuBai")
-                    .join(folder_name)
-                    .join(&machine_name);
+                    .get("folders")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let _ = app.emit(
+                    "student-folders-created",
+                    serde_json::json!({
+                        "machine_name": machine_name,
+                        "folders": folders,
+                    }),
+                );
+            }
+            "work_zip" => {
+                let student_name = clients
+                    .read()
+                    .await
+                    .get(&client_id)
+                    .map(|c| c.info.student_name.trim().to_string())
+                    .unwrap_or_default();
+
+                let root_dest = desktop_dir().join("Bài tập HS làm");
+                let _ = std::fs::create_dir_all(&root_dest);
+
+                let sanitize = |s: &str| -> String {
+                    s.chars()
+                        .map(|c| match c {
+                            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
+                            _ => c,
+                        })
+                        .collect::<String>()
+                        .trim()
+                        .to_string()
+                };
+
+                let sub_name = if student_name.is_empty() {
+                    sanitize(&machine_name)
+                } else {
+                    sanitize(&format!("{machine_name} - {student_name}"))
+                };
+                let dest = root_dest.join(if sub_name.is_empty() {
+                    "HocSinh".to_string()
+                } else {
+                    sub_name
+                });
                 let count = unzip_bytes_to_folder(&pkt.binary, &dest).unwrap_or(0);
                 let _ = app.emit(
                     "work-collected",
                     serde_json::json!({
                         "machine_name": machine_name,
+                        "student_name": student_name,
                         "files": count,
                         "dest": dest.to_string_lossy()
                     }),
