@@ -4,15 +4,16 @@
 import React, { useMemo, useState } from "react";
 import {
   BookOpen,
-  Cast,
+  FileSpreadsheet,
   FolderUp,
-  GraduationCap,
+  Gamepad2,
   HelpCircle,
   KeyRound,
   Monitor,
   Search,
   Settings,
   Shield,
+  Sparkles,
   Users,
   X,
 } from "lucide-react";
@@ -39,22 +40,22 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         heading: "Cài đặt chung 1 bộ cài (.msi / .exe)",
         detail:
-          "Chạy tệp cài đặt Lớp Học Tin trên cả máy Giáo viên và máy Học sinh. Không cần cài thêm Python, Node.js hay thư viện phụ.",
+          "Chạy tệp cài đặt Lớp Học Tin trên cả máy Giáo viên và máy Học sinh. Không cần cài thêm Python, Node.js hay Microsoft Office.",
       },
       {
-        heading: "Thiết lập Máy Giáo viên (làm 1 lần)",
+        heading: "Thiết lập Máy Giáo viên (chỉ làm 1 lần đầu)",
         detail:
-          "Mở phần mềm bằng quyền Administrator ở lần đầu, vào mục Cài đặt → bấm nút 'Mở cổng Firewall LAN (TCP 5600 / UDP 5601)' để cho phép máy học sinh tự động dò tìm IP giáo viên.",
+          "Mở phần mềm bằng quyền Administrator ở lần đầu, vào Cài đặt → bấm 'Mở cổng Firewall LAN (TCP 5600 / UDP 5601)' để mở luồng dò tìm IP tự động 2 chiều đa card mạng.",
       },
       {
         heading: "Thiết lập Máy Học sinh",
         detail:
-          "Bấm nút 'Chế độ Máy Học Sinh', đặt tên máy (VD: MAY-01), để trống ô IP Giáo viên để tự động dò tìm trong mạng LAN, sau đó bấm 'Kết nối lớp học'. Phần mềm sẽ tự ghi nhớ vai trò Học sinh cho các lần mở sau.",
+          "Bấm nút 'Máy Học Sinh' ở góc trên phải, nhập Tên máy (VD: MAY-01) và Họ tên học sinh, để trống ô IP Giáo viên để phần mềm tự động dò tìm trong mạng LAN, sau đó bấm 'Kết nối lớp học'. Phần mềm sẽ tự ghi nhớ vai trò Học sinh cho các lần mở sau.",
       },
       {
-        heading: "Bảo vệ mật khẩu chuyển đổi vai trò",
+        heading: "Bảo vệ mật khẩu chuyển đổi Học sinh → Giáo viên",
         detail:
-          "Để tránh học sinh tự thoát về giao diện Giáo viên hoặc tự ngắt kết nối, mọi thao tác bấm 'Về Giáo viên' / 'Ngắt kết nối' đều yêu cầu Mật khẩu quản trị (mặc định: LopHocTin@2026 — đổi trong Cài đặt).",
+          "Để tránh học sinh tự thoát về giao diện Giáo viên hoặc tự ngắt kết nối, nút 'Về Giáo viên' và 'Ngắt kết nối (GV)' đều yêu cầu Mật khẩu quản trị (mặc định: LopHocTin@2026 — đổi trong Cài đặt).",
       },
     ],
   },
@@ -65,19 +66,19 @@ const GUIDE_SECTIONS: GuideSection[] = [
     summary: "Theo dõi toàn bộ màn hình phòng máy, trình chiếu bài giảng mượt mà.",
     steps: [
       {
-        heading: "Giám sát lưới màn hình",
+        heading: "Giám sát lưới màn hình trực tiếp",
         detail:
-          "Xem màn hình thu nhỏ tất cả máy học sinh theo thời gian thực. Kéo thanh trượt 'Cỡ ảnh' ở góc dưới trái để phóng to/thu nhỏ các thẻ máy. Nhấp đúp vào 1 máy để phóng to toàn màn hình.",
+          "Xem màn hình thu nhỏ của tất cả máy học sinh đang trực tuyến. Kéo thanh trượt 'Cỡ ảnh' ở góc dưới trái để điều chỉnh cỡ thẻ (Nhỏ / Vừa / Lớn). Nhấp đúp vào 1 máy để phóng to.",
       },
       {
-        heading: "Trình chiếu màn hình Giáo viên",
+        heading: "Trình chiếu màn hình Giáo viên & Dừng an toàn",
         detail:
-          "Chọn các máy muốn trình chiếu (hoặc để mặc định toàn lớp) → bấm 'Trình chiếu'. Lõi Rust nén 1 lần và phát song song giúp hình mượt, không làm giật máy giáo viên.",
+          "Chọn các máy muốn trình chiếu (hoặc để mặc định toàn lớp) → bấm 'Trình chiếu'. Khi bấm 'Dừng trình chiếu', toàn bộ máy học sinh sẽ tự thoát màn hình trình chiếu ngay lập tức (kèm cơ chế tự thoát an toàn sau 4 giây nếu mất tín hiệu mạng).",
       },
       {
         heading: "Chiếu máy HS & Điều khiển máy",
         detail:
-          "Chọn 1 máy học sinh tiêu biểu để trình chiếu bài làm cho cả lớp quan sát hoặc mở cửa sổ xem/hỗ trợ từ xa.",
+          "Chọn 1 máy học sinh tiêu biểu để phóng to bài làm cho cả lớp quan sát hoặc hỗ trợ trực tiếp.",
       },
     ],
   },
@@ -85,27 +86,22 @@ const GUIDE_SECTIONS: GuideSection[] = [
     id: "control",
     title: "3. Nhóm Điều khiển thiết bị",
     icon: Shield,
-    summary: "Giữ trật tự lớp học chỉ với 1 cú bấm chuột.",
+    summary: "Giữ trật tự phòng máy chỉ với 1 cú bấm chuột.",
     steps: [
       {
-        heading: "Khóa máy & Khóa chuột phím",
+        heading: "Khóa máy & Mở khóa",
         detail:
-          "Bấm 'Khóa máy' để phủ màn hình chờ và khóa thao tác chuột/bàn phím trên các máy đã chọn khi giáo viên giảng bài. Bấm 'Mở khóa' để học sinh tiếp tục thực hành.",
+          "Bấm 'Khóa máy' để phủ màn hình chờ và khóa thao tác chuột/bàn phím khi giảng bài. Bấm 'Mở khóa' để học sinh tiếp tục thực hành.",
       },
       {
-        heading: "Chặn / Mở Internet",
+        heading: "Chặn / Mở Internet (giữ nguyên LAN)",
         detail:
-          "Ngắt kết nối Internet ra ngoài nhưng vẫn GIỮ NGUYÊN kết nối mạng LAN phòng máy (giáo viên vẫn giám sát, thu bài bình thường). Bấm lại 'Mở mạng' khi cần tra cứu.",
+          "Ngắt kết nối Internet ra ngoài nhưng vẫn giữ nguyên mạng LAN nội bộ để giáo viên tiếp tục giám sát, phát bài và thu bài bình thường.",
       },
       {
-        heading: "Mở nhanh Web / Ứng dụng",
+        heading: "Mở nhanh Web / Ứng dụng & Tắt loa",
         detail:
-          "Bấm 'Mở nhanh', nhập đường link bài học (VD: https://scratch.mit.edu) hoặc tên phần mềm (VD: notepad, mspaint) để mở đồng loạt trên tất cả máy học sinh.",
-      },
-      {
-        heading: "Tắt loa & Dọn ứng dụng",
-        detail:
-          "Tắt âm thanh hàng loạt hoặc đóng nhanh các cửa sổ giải trí ngoài giờ học.",
+          "Bấm 'Mở nhanh', nhập đường link bài học (VD: https://scratch.mit.edu) hoặc tên phần mềm (VD: notepad, mspaint) để mở đồng loạt trên tất cả máy học sinh. Bấm 'Tắt loa' để tắt/bật âm thanh hàng loạt.",
       },
     ],
   },
@@ -118,81 +114,127 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         heading: "Quản lý lớp học",
         detail:
-          "Thêm mới nhiều lớp (VD: 6A1, 6A2, 10A1...), dán danh sách họ tên học sinh và chọn 'Lớp đang học' ngay trên thanh trạng thái phía trên.",
+          "Bấm 'Quản lý lớp' để thêm mới hoặc xóa các lớp dạy (6A1, 6A2, 10A1...), chọn nhanh 'Lớp đang học' ngay trên thanh trạng thái màu xanh.",
       },
       {
         heading: "Sơ đồ phòng máy",
         detail:
-          "Gán tên học sinh vào từng máy (MAY-01, MAY-02...) giúp dễ dàng nhận biết ai đang ngồi máy nào, ai đang giơ tay phát biểu.",
+          "Bấm 'Sơ đồ phòng máy' để xem bố trí bàn giáo viên và lưới máy học sinh theo số cột tùy chỉnh (3, 4, 5 hoặc 6 cột).",
       },
     ],
   },
   {
-    id: "learning",
-    title: "5. Nhóm Học tập & Gọi ngẫu nhiên",
-    icon: GraduationCap,
-    summary: "Tăng tương tác lớp học với gọi tên ngẫu nhiên, kiểm tra và học liệu.",
+    id: "lesson_ai",
+    title: "5. Soạn giáo án AI (CV 5512)",
+    icon: Sparkles,
+    summary: "Tích hợp Gemini AI soạn giáo án chuẩn Bộ GD&ĐT và xuất thẳng Word / PowerPoint.",
     steps: [
       {
-        heading: "Gọi ngẫu nhiên",
+        heading: "Bước 1: Nhập Gemini API Key (miễn phí)",
         detail:
-          "Bấm 'Gọi ngẫu nhiên' để mở vòng quay chọn ngẫu nhiên 1 học sinh đang trực tuyến hoặc trong danh sách lớp trả lời câu hỏi, tạo không khí hào hứng.",
+          "Truy cập aistudio.google.com để lấy 1 khóa API miễn phí, dán vào ô 'Gemini API Key' trong cửa sổ Soạn giáo án. Khóa sẽ tự động lưu an toàn trong %APPDATA% cho các lần dùng sau.",
       },
       {
-        heading: "Giơ tay phát biểu (2 chiều)",
+        heading: "Bước 2: Nhập thông tin bài dạy & Soạn tự động",
         detail:
-          "Học sinh bấm nút '✋ Giơ tay' trên máy mình; máy Giáo viên lập tức hiện thẻ cảnh báo nhấp nháy nổi bật kèm tên máy đang giơ tay.",
+          "Chọn mô hình AI (khuyên dùng gemini-2.5-flash nhanh, ổn định), nhập Cấp/Lớp, Bộ sách (Kết nối tri thức / Chân trời sáng tạo / Cánh diều), Tên bài học, Thời lượng và Yêu cầu bổ sung → bấm 'Soạn giáo án bằng AI'.",
       },
       {
-        heading: "Soạn giáo án, Đề kiểm tra CV 7991 & Trò chơi học tập",
+        heading: "Bước 3: Chỉnh sửa & Xuất Word (.docx) / PowerPoint (.pptx)",
         detail:
-          "Các phân hệ mở rộng của hệ sinh thái Lớp Học Tin đang tiếp tục được hoàn thiện và tự động cập nhật miễn phí qua hệ thống Auto-Update.",
+          "Xem và chỉnh sửa trực tiếp nội dung ở khung bên phải. Bấm 'Xuất Word (.docx)' để lưu giáo án chuẩn CV 5512, hoặc 'Xuất PowerPoint (.pptx)' để tạo sẵn bộ slide 16:9 tại Desktop\\LopHocTin_GiaoAn\\ (không cần cài MS Office).",
+      },
+    ],
+  },
+  {
+    id: "exam_cv7991",
+    title: "6. Kiểm tra CV 7991 & Ngân hàng câu hỏi",
+    icon: FileSpreadsheet,
+    summary: "Quản lý ngân hàng câu hỏi, xuất đề chuẩn Công văn 7991 và tổ chức thi LAN chấm tự động.",
+    steps: [
+      {
+        heading: "Ngân hàng câu hỏi (thêm thủ công hoặc tạo bằng AI)",
+        detail:
+          "Mở tab 'Ngân hàng câu hỏi' để xem các câu hỏi có sẵn (Tiểu học, THCS, THPT). Bạn có thể thêm câu hỏi mới theo mức độ (Nhận biết / Thông hiểu / Vận dụng) hoặc bấm 'Tạo 3 câu bằng Gemini AI' để AI tự sinh câu hỏi theo chủ đề.",
+      },
+      {
+        heading: "Tạo đề kiểm tra chuẩn Công văn 7991 (Xuất Word)",
+        detail:
+          "Mở tab 'Tạo đề chuẩn CV 7991', nhập tên trường, tiêu đề, thời gian và số lượng câu cho 3 phần (Phần I: TNKQ 4 lựa chọn, Phần II: Đúng/Sai, Phần III: Tự luận) → bấm 'Xuất Đề + Ma trận đặc tả + Đáp án CV 7991 (.docx)'. Tệp lưu tại Desktop\\LopHocTin_DeThi\\.",
+      },
+      {
+        heading: "Tổ chức thi trắc nghiệm LAN trực tiếp",
+        detail:
+          "Mở tab 'Thi trắc nghiệm LAN trực tiếp', chọn số câu và thời gian (phút) → bấm 'Phát đề thi xuống máy học sinh'. Màn hình học sinh sẽ tự mở giao diện làm bài có đồng hồ đếm ngược; khi nộp bài, điểm thang 10 tự động chấm và đổ về bảng tổng hợp trên máy Giáo viên.",
+      },
+    ],
+  },
+  {
+    id: "games",
+    title: "7. Kho 6 Trò chơi học tập & Gọi ngẫu nhiên",
+    icon: Gamepad2,
+    summary: "6 trò chơi Tin học 60 FPS thi đua qua mạng LAN kèm bảng xếp hạng trực tiếp.",
+    steps: [
+      {
+        heading: "Danh sách 6 trò chơi tích hợp",
+        detail:
+          "1) Đố vui tính điểm (đúng & nhanh nhận điểm cao); 2) Rung chuông vàng (sai là dừng cuộc chơi); 3) Ai là triệu phú (có quyền trợ giúp 50:50); 4) Lật thẻ ghép đôi (ghép cặp khái niệm Tin học); 5) Mật mã nhị phân (bật/tắt 8 bóng đèn bit 128→1); 6) Luyện gõ phím tốc độ (đo WPM & độ chính xác).",
+      },
+      {
+        heading: "Phát trò chơi cho cả lớp hoặc Chơi thử",
+        detail:
+          "Bấm 'Trò chơi học tập' trên Ribbon → chọn trò chơi → bấm 'Phát cho lớp' để toàn bộ máy học sinh mở game cùng lúc và theo dõi Bảng xếp hạng trực tiếp. Bấm 'Chơi thử' để giáo viên trải nghiệm trước hoặc chiếu lên màn hình chung.",
+      },
+      {
+        heading: "Gọi ngẫu nhiên & Giơ tay phát biểu",
+        detail:
+          "Bấm 'Gọi ngẫu nhiên' để quay chọn ngẫu nhiên 1 học sinh đang trực tuyến. Khi học sinh bấm '✋ Giơ tay', máy Giáo viên lập tức hiện thẻ cảnh báo nhấp nháy nổi bật.",
       },
     ],
   },
   {
     id: "files",
-    title: "6. Nhóm Tệp & Liên lạc",
+    title: "8. Nhóm Tệp & Liên lạc",
     icon: FolderUp,
     summary: "Phát tài liệu 1 chạm, thu bài tự động nén ZIP và nhắn tin tức thời.",
     steps: [
       {
         heading: "Truyền tệp (Phát bài)",
         detail:
-          "Bấm 'Truyền tệp' và chọn tệp bài tập (.docx, .sb3, .py, hình ảnh...). Tệp được mã hóa AES-256-GCM và tự lưu vào thư mục Desktop\\TaiLieu_LopHocTin trên máy học sinh.",
+          "Bấm 'Truyền tệp' và chọn tệp bài tập (.docx, .sb3, .py, hình ảnh...). Tệp được mã hóa AES-256-GCM và tự lưu vào Desktop\\TaiLieu_LopHocTin trên máy học sinh.",
       },
       {
         heading: "Thu bài tự động (ZIP)",
         detail:
-          "Học sinh lưu bài trong thư mục quy định trên Desktop (mặc định: BaiTap). Giáo viên bấm 'Thu bài' → từng máy tự nén ZIP gửi về thư mục Desktop\\LopHocTin_ThuBai phân theo tên từng máy.",
+          "Học sinh lưu bài trong thư mục quy định trên Desktop (mặc định: BaiTap). Giáo viên bấm 'Thu bài' → từng máy tự nén ZIP gửi về Desktop\\LopHocTin_ThuBai phân theo từng tên máy.",
       },
       {
         heading: "Gửi tin nhắn",
         detail:
-          "Gửi thông báo, yêu cầu bài tập hoặc nhắc nhở hiện nổi trực tiếp trên màn hình các máy đã chọn.",
+          "Gửi thông báo hoặc yêu cầu bài tập hiện nổi ngay trên màn hình các máy học sinh đã chọn.",
       },
     ],
   },
   {
     id: "license",
-    title: "7. Bản quyền, Cập nhật & Xử lý sự cố",
+    title: "9. Bản quyền, Cập nhật & Xử lý sự cố",
     icon: KeyRound,
     summary: "Chính sách dùng thử 7 ngày, kích hoạt miễn phí phi thương mại và cập nhật phần mềm.",
     steps: [
       {
-        heading: "Dùng thử 7 ngày & Kích hoạt miễn phí",
+        heading: "Dùng thử 7 ngày & Kích hoạt miễn phí (chống thương mại hóa)",
         detail:
-          "Mỗi máy cài mới được dùng thử đầy đủ 7 ngày. Để mở khóa vĩnh viễn (miễn phí cho giáo viên, chống thương mại hóa), bấm mục 'Bản quyền' → Sao chép Mã máy (LHT-XXXX-XXXX-XXXX) → gửi Zalo 0962999920 (Phạm Văn Thành) để nhận mã kích hoạt.",
+          "Mỗi máy cài mới được dùng thử đầy đủ 7 ngày. Để mở khóa vĩnh viễn miễn phí cho mục đích giáo dục, bấm 'Bản quyền' ở góc dưới phải → Sao chép Mã máy (LHT-XXXX-XXXX-XXXX) → gửi Zalo 0962999920 (Phạm Văn Thành) để nhận mã mở khóa LHTKEY.",
       },
       {
         heading: "Cập nhật 2 tầng (GitHub & Đẩy qua LAN)",
         detail:
-          "Máy Giáo viên vào Cài đặt → 'Kiểm tra bản mới (GitHub)' để tự cập nhật. Sau đó dùng nút 'Đẩy cập nhật cho máy HS qua LAN' để nâng cấp đồng loạt toàn phòng máy mà không cần đi cắm USB từng máy.",
+          "Máy Giáo viên vào Cài đặt → 'Kiểm tra bản mới (GitHub)' để tự cập nhật. Sau đó bấm 'Đẩy cập nhật cho máy HS qua LAN' để nâng cấp đồng loạt toàn phòng máy không cần đi cắm USB từng máy.",
       },
       {
-        heading: "Sự cố: Máy học sinh không tự tìm thấy IP Giáo viên?",
+        heading: "Xử lý sự cố thường gặp",
         detail:
-          "Hãy chắc chắn 2 máy cùng 1 dải mạng LAN/Wi-Fi, và trên máy Giáo viên đã bấm 'Mở cổng Firewall LAN' (chạy quyền Administrator) trong mục Cài đặt.",
+          "• Không tự tìm thấy IP Giáo viên: Đảm bảo 2 máy cùng mạng LAN và máy Giáo viên đã bấm 'Mở cổng Firewall LAN' (chạy Administrator).\n• Không kích hoạt được mã LHTKEY: Kiểm tra đã sao chép đầy đủ toàn bộ chuỗi bắt đầu bằng LHTKEY. và đúng với Mã máy hiện tại.",
       },
     ],
   },
@@ -225,7 +267,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ onClose }) => {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-5xl h-[82vh] rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-5xl h-[84vh] rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Header */}
         <div className="px-6 py-4 bg-gradient-to-r from-blue-700 to-cyan-600 text-white flex items-center justify-between gap-4">
@@ -324,7 +366,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ onClose }) => {
                   <div className="text-sm font-bold text-blue-700 dark:text-blue-400">
                     {st.heading}
                   </div>
-                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">
                     {st.detail}
                   </p>
                 </div>

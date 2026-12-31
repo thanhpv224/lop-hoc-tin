@@ -221,6 +221,18 @@ impl StudentAgent {
                                 }
                             }
                         }
+                        "exam_start" => {
+                            let _ = app.emit("student-exam-start", pkt.header.payload.clone());
+                        }
+                        "exam_stop" => {
+                            let _ = app.emit("student-exam-stop", ());
+                        }
+                        "game_start" => {
+                            let _ = app.emit("student-game-start", pkt.header.payload.clone());
+                        }
+                        "game_stop" => {
+                            let _ = app.emit("student-game-stop", ());
+                        }
                         "shutdown" => {
                             let _ = power_action(false);
                         }
@@ -251,11 +263,16 @@ impl StudentAgent {
     }
 
     pub async fn raise_hand(&self, on: bool) -> Result<(), String> {
+        self.send_event("raise_hand", serde_json::json!({ "on": on }))
+            .await
+    }
+
+    pub async fn send_event(&self, cmd: &str, payload: serde_json::Value) -> Result<(), String> {
         if let Some(tx) = self.outgoing_tx.read().await.as_ref() {
             tx.send((
                 PacketHeader {
-                    cmd: "raise_hand".to_string(),
-                    payload: serde_json::json!({ "on": on }),
+                    cmd: cmd.to_string(),
+                    payload,
                 },
                 Vec::new(),
             ))

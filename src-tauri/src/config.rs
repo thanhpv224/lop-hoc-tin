@@ -21,6 +21,10 @@ fn default_admin_password() -> String {
     "LopHocTin@2026".to_string()
 }
 
+fn default_ai_model() -> String {
+    "gemini-2.5-flash".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
     #[serde(default = "default_role")]
@@ -36,6 +40,10 @@ pub struct AppConfig {
     pub student_name: String,
     #[serde(default)]
     pub teacher_ip: String,
+    #[serde(default)]
+    pub ai_api_key: String,
+    #[serde(default = "default_ai_model")]
+    pub ai_model: String,
     pub broadcast_fps: u64,
     pub broadcast_width: u32,
 }
@@ -51,6 +59,8 @@ impl Default for AppConfig {
             machine_name: default_machine_name(),
             student_name: String::new(),
             teacher_ip: String::new(),
+            ai_api_key: String::new(),
+            ai_model: default_ai_model(),
             broadcast_fps: 15,
             broadcast_width: 1280,
         }

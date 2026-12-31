@@ -45,7 +45,10 @@ import {
   Zap,
 } from "lucide-react";
 import { ClassRosterModal } from "./components/ClassRosterModal";
+import { ExamCv7991Modal } from "./components/ExamCv7991Modal";
+import { GameHubModal } from "./components/GameHubModal";
 import { HelpModal } from "./components/HelpModal";
+import { LessonAiModal } from "./components/LessonAiModal";
 import { LicenseModal } from "./components/LicenseModal";
 import { Logo } from "./components/Logo";
 import { RandomPickerModal } from "./components/RandomPickerModal";
@@ -141,6 +144,8 @@ export function App() {
   const [machineName, setMachineName] = useState("MAY-01");
   const [studentName, setStudentName] = useState("");
   const [savedTeacherIp, setSavedTeacherIp] = useState("");
+  const [aiApiKey, setAiApiKey] = useState("");
+  const [aiModel, setAiModel] = useState("gemini-2.5-flash");
   const [port, setPort] = useState(5600);
   const [broadcastFps, setBroadcastFps] = useState(15);
   const [broadcastWidth, setBroadcastWidth] = useState(1280);
@@ -154,6 +159,9 @@ export function App() {
   const [licenseOpen, setLicenseOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [lessonAiOpen, setLessonAiOpen] = useState(false);
+  const [examModalTab, setExamModalTab] = useState<null | "bank" | "cv7991" | "lan_exam">(null);
+  const [gameHubOpen, setGameHubOpen] = useState(false);
   const [rosterModal, setRosterModal] = useState<null | "classes" | "seatmap">(null);
   const [msgModalOpen, setMsgModalOpen] = useState(false);
   const [msgText, setMsgText] = useState("");
@@ -208,6 +216,8 @@ export function App() {
       setMachineName(cfg.machine_name || info.hostname);
       setStudentName(cfg.student_name || "");
       setSavedTeacherIp(cfg.teacher_ip || "");
+      setAiApiKey(cfg.ai_api_key || "");
+      setAiModel(cfg.ai_model || "gemini-2.5-flash");
       setBroadcastFps(cfg.broadcast_fps);
       setBroadcastWidth(cfg.broadcast_width);
 
@@ -279,6 +289,8 @@ export function App() {
       machine_name: machineName,
       student_name: studentName,
       teacher_ip: savedTeacherIp,
+      ai_api_key: aiApiKey,
+      ai_model: aiModel,
       broadcast_fps: broadcastFps,
       broadcast_width: broadcastWidth,
       ...overrides,
@@ -660,31 +672,31 @@ export function App() {
                 icon={FileText}
                 label="Soạn giáo án"
                 colorClass="text-emerald-700 dark:text-emerald-400"
-                onClick={() => showToast("Phân hệ Soạn giáo án AI sẽ ra mắt trong bản cập nhật kế tiếp!")}
+                onClick={() => setLessonAiOpen(true)}
               />
               <RibbonBtn
                 icon={GraduationCap}
                 label="Kiểm tra định kỳ"
                 colorClass="text-emerald-700 dark:text-emerald-400"
-                onClick={() => showToast("Phân hệ Kiểm tra định kỳ & Đề CV 7991 đang sẵn sàng cho bản v2.1!")}
+                onClick={() => setExamModalTab("lan_exam")}
               />
               <RibbonBtn
                 icon={FileSpreadsheet}
                 label="Đề CV 7991"
                 colorClass="text-emerald-700 dark:text-emerald-400"
-                onClick={() => showToast("Phân hệ Tạo đề & Ma trận chuẩn CV 7991 sẽ cập nhật qua Auto-Update!")}
+                onClick={() => setExamModalTab("cv7991")}
               />
               <RibbonBtn
                 icon={Library}
                 label="Ngân hàng câu hỏi"
                 colorClass="text-emerald-700 dark:text-emerald-400"
-                onClick={() => showToast("Ngân hàng câu hỏi Tin học đang được tích hợp ở bản v2.1!")}
+                onClick={() => setExamModalTab("bank")}
               />
               <RibbonBtn
                 icon={Gamepad2}
                 label="Trò chơi học tập"
                 colorClass="text-emerald-700 dark:text-emerald-400"
-                onClick={() => showToast("Kho trò chơi học tập HTML5 60 FPS đang sẵn sàng ở bản v2.2!")}
+                onClick={() => setGameHubOpen(true)}
               />
               <RibbonBtn
                 icon={Dices}
@@ -951,6 +963,39 @@ export function App() {
 
       {pickerOpen && (
         <RandomPickerModal students={students} onClose={() => setPickerOpen(false)} />
+      )}
+
+      {lessonAiOpen && (
+        <LessonAiModal
+          apiKey={aiApiKey}
+          model={aiModel}
+          onSaveAiConfig={(k, m) => {
+            setAiApiKey(k);
+            setAiModel(m);
+            void persistConfig({ ai_api_key: k, ai_model: m });
+          }}
+          onNotify={showToast}
+          onClose={() => setLessonAiOpen(false)}
+        />
+      )}
+
+      {examModalTab && (
+        <ExamCv7991Modal
+          initialTab={examModalTab}
+          targetIds={targetIds}
+          apiKey={aiApiKey}
+          model={aiModel}
+          onNotify={showToast}
+          onClose={() => setExamModalTab(null)}
+        />
+      )}
+
+      {gameHubOpen && (
+        <GameHubModal
+          targetIds={targetIds}
+          onNotify={showToast}
+          onClose={() => setGameHubOpen(false)}
+        />
       )}
 
       {rosterModal && (

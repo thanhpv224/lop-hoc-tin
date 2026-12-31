@@ -17,8 +17,22 @@ export interface AppConfig {
   machine_name: string;
   student_name: string;
   teacher_ip: string;
+  ai_api_key: string;
+  ai_model: string;
   broadcast_fps: number;
   broadcast_width: number;
+}
+
+export interface DocParagraph {
+  text: string;
+  bold?: boolean;
+  center?: boolean;
+  heading?: boolean;
+}
+
+export interface SlideData {
+  title: string;
+  bullets: string[];
 }
 
 export const isTauriRuntime = (): boolean =>
@@ -121,6 +135,45 @@ export async function studentRaiseHand(on: boolean): Promise<void> {
   await invoke("student_raise_hand", { on });
 }
 
+export async function studentSendEvent(
+  cmd: string,
+  payload: Record<string, unknown>
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("student_send_event", { cmd, payload });
+}
+
+export async function aiGenerate(
+  apiKey: string,
+  model: string,
+  prompt: string
+): Promise<string> {
+  if (!isTauriRuntime()) {
+    throw new Error("Tính năng gọi Gemini AI chỉ hoạt động trên bản cài đặt Desktop.");
+  }
+  return invoke<string>("ai_generate", { apiKey, model, prompt });
+}
+
+export async function exportWordDocx(
+  folder: string,
+  filename: string,
+  title: string,
+  paragraphs: DocParagraph[]
+): Promise<string> {
+  if (!isTauriRuntime()) return `Desktop\\${folder}\\${filename}.docx`;
+  return invoke<string>("export_word_docx", { folder, filename, title, paragraphs });
+}
+
+export async function exportPowerpointPptx(
+  folder: string,
+  filename: string,
+  title: string,
+  slides: SlideData[]
+): Promise<string> {
+  if (!isTauriRuntime()) return `Desktop\\${folder}\\${filename}.pptx`;
+  return invoke<string>("export_powerpoint_pptx", { folder, filename, title, slides });
+}
+
 export interface LicenseStatus {
   machine_code: string;
   state: "active" | "trial" | "expired";
@@ -165,6 +218,8 @@ export async function loadAppConfig(): Promise<AppConfig> {
       machine_name: "MAY-01",
       student_name: "",
       teacher_ip: "",
+      ai_api_key: "",
+      ai_model: "gemini-2.5-flash",
       broadcast_fps: 15,
       broadcast_width: 1280,
     };

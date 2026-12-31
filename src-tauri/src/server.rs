@@ -390,6 +390,24 @@ async fn handle_student_conn(
                     }),
                 );
             }
+            "exam_submit" => {
+                let mut payload = pkt.header.payload.clone();
+                if let Some(obj) = payload.as_object_mut() {
+                    obj.insert("machine_name".to_string(), serde_json::json!(machine_name));
+                    obj.insert("client_id".to_string(), serde_json::json!(client_id));
+                    obj.insert("time".to_string(), serde_json::json!(now));
+                }
+                let _ = app.emit("exam-submitted", payload);
+            }
+            "game_answer" => {
+                let mut payload = pkt.header.payload.clone();
+                if let Some(obj) = payload.as_object_mut() {
+                    obj.insert("machine_name".to_string(), serde_json::json!(machine_name));
+                    obj.insert("client_id".to_string(), serde_json::json!(client_id));
+                    obj.insert("time".to_string(), serde_json::json!(now));
+                }
+                let _ = app.emit("game-answer", payload);
+            }
             "ping" => {
                 if let Some(c) = clients.write().await.get_mut(&client_id) {
                     c.info.last_seen = now;

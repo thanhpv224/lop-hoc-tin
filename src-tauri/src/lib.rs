@@ -2,11 +2,13 @@
 // Project: Lớp Học Tin — Modern Computer Lab Management System
 // Author: thanhpv
 
+mod ai;
 mod config;
 mod control;
 mod discovery;
 mod files;
 mod license;
+mod office;
 mod protocol;
 mod screen;
 mod server;
@@ -14,7 +16,9 @@ mod student_agent;
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use config::{load_app_config, save_app_config, AppConfig};
+use files::desktop_dir;
 use license::{activate_license_key, check_license_status, LicenseStatus};
+use office::{export_docx, export_pptx, DocParagraph, SlideData};
 use protocol::DEFAULT_TCP_PORT;
 use serde::Serialize;
 use server::{StudentInfo, TeacherServer};
@@ -53,7 +57,7 @@ fn get_system_info(state: State<'_, AppState>) -> SystemInfo {
 
     SystemInfo {
         app_name: "Lớp Học Tin".to_string(),
-        version: "2.0.0".to_string(),
+        version: "2.1.0".to_string(),
         author: "Phạm Văn Thành (thanhpv)".to_string(),
         local_ip,
         hostname,
@@ -273,6 +277,52 @@ async fn stop_student_agent(state: State<'_, AppState>) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn ai_generate(api_key: String, model: String, prompt: String) -> Result<String, String> {
+    ai::call_gemini(&api_key, &model, &prompt).await
+}
+
+#[tauri::command]
+fn export_word_docx(
+    folder: String,
+    filename: String,
+    title: String,
+    paragraphs: Vec<DocParagraph>,
+) -> Result<String, String> {
+    let safe_name = if filename.to_lowercase().ends_with(".docx") {
+        filename
+    } else {
+        format!("{filename}.docx")
+    };
+    let out_path = desktop_dir().join(folder).join(safe_name);
+    export_docx(&out_path, &title, &paragraphs)
+}
+
+#[tauri::command]
+fn export_powerpoint_pptx(
+    folder: String,
+    filename: String,
+    title: String,
+    slides: Vec<SlideData>,
+) -> Result<String, String> {
+    let safe_name = if filename.to_lowercase().ends_with(".pptx") {
+        filename
+    } else {
+        format!("{filename}.pptx")
+    };
+    let out_path = desktop_dir().join(folder).join(safe_name);
+    export_pptx(&out_path, &title, &slides)
+}
+
+#[tauri::command]
+async fn student_send_event(
+    state: State<'_, AppState>,
+    cmd: String,
+    payload: serde_json::Value,
+) -> Result<(), String> {
+    state.student.send_event(&cmd, payload).await
+}
+
+#[tauri::command]
 async fn student_raise_hand(state: State<'_, AppState>, on: bool) -> Result<(), String> {
     state.student.raise_hand(on).await
 }
@@ -309,6 +359,10 @@ pub fn run() {
             start_student_agent,
             stop_student_agent,
             student_raise_hand,
+            student_send_event,
+            ai_generate,
+            export_word_docx,
+            export_powerpoint_pptx,
         ])
         .run(tauri::generate_context!())
         .expect("Lỗi khởi chạy ứng dụng Lớp Học Tin");

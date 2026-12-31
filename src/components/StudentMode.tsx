@@ -5,6 +5,11 @@ import React, { useEffect, useRef, useState } from "react";
 import { Hand, KeyRound, Lock, Monitor, Plug, PlugZap, ShieldAlert } from "lucide-react";
 import { Logo } from "./Logo";
 import {
+  StudentActivityOverlay,
+  type ExamPayload,
+  type GamePayload,
+} from "./StudentActivityOverlay";
+import {
   listenEvent,
   startStudentAgent,
   stopStudentAgent,
@@ -47,6 +52,8 @@ export const StudentMode: React.FC<StudentModeProps> = ({
   const [handRaised, setHandRaised] = useState(false);
   const [broadcastImg, setBroadcastImg] = useState<string | null>(null);
   const [teacherMsg, setTeacherMsg] = useState<string | null>(null);
+  const [activeExam, setActiveExam] = useState<ExamPayload | null>(null);
+  const [activeGame, setActiveGame] = useState<GamePayload | null>(null);
   const broadcastWatchdogRef = useRef<number | null>(null);
 
   // Password gate modal (protects switching to Teacher mode or disconnecting)
@@ -100,6 +107,28 @@ export const StudentMode: React.FC<StudentModeProps> = ({
         await listenEvent<string>("teacher-message", (msg) => {
           setTeacherMsg(msg);
           setTimeout(() => setTeacherMsg(null), 8000);
+        })
+      );
+      cleanups.push(
+        await listenEvent<ExamPayload>("student-exam-start", (payload) => {
+          setActiveGame(null);
+          setActiveExam(payload);
+        })
+      );
+      cleanups.push(
+        await listenEvent("student-exam-stop", () => {
+          setActiveExam(null);
+        })
+      );
+      cleanups.push(
+        await listenEvent<GamePayload>("student-game-start", (payload) => {
+          setActiveExam(null);
+          setActiveGame(payload);
+        })
+      );
+      cleanups.push(
+        await listenEvent("student-game-stop", () => {
+          setActiveGame(null);
         })
       );
     })();
@@ -161,6 +190,19 @@ export const StudentMode: React.FC<StudentModeProps> = ({
     setHandRaised(next);
     await studentRaiseHand(next);
   };
+
+  // Fullscreen Exam or Game Activity
+  if (activeExam || activeGame) {
+    return (
+      <StudentActivityOverlay
+        exam={activeExam}
+        game={activeGame}
+        studentName={studentName || machineName}
+        onFinishExam={() => setActiveExam(null)}
+        onFinishGame={() => setActiveGame(null)}
+      />
+    );
+  }
 
   // Fullscreen Broadcast Viewer
   if (broadcastImg) {
