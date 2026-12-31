@@ -246,6 +246,11 @@ export async function openLanFirewall(port: number): Promise<void> {
   await invoke("open_lan_firewall", { port });
 }
 
+export async function setStudentAutostart(enable: boolean): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("set_student_autostart", { enable });
+}
+
 export async function saveAppConfig(cfg: AppConfig): Promise<void> {
   if (!isTauriRuntime()) return;
   await invoke("save_config", { cfg });

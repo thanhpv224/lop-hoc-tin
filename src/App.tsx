@@ -70,6 +70,7 @@ import {
   pickAndPushLanUpdate,
   saveAppConfig,
   sendClassroomCommand,
+  setStudentAutostart,
   startTeacherServer,
   stopTeacherServer,
   toggleBroadcast,
@@ -185,8 +186,32 @@ export function App() {
   const [collectedList, setCollectedList] = useState<CollectedWorkItem[]>([]);
 
   const [toast, setToast] = useState<string | null>(null);
+  const [disconnectAlert, setDisconnectAlert] = useState<string | null>(null);
   const [updateStatus, setUpdateStatus] = useState<string | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+
+  const playAlertBeep = () => {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      const beep = (startOffset: number, freq: number) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.18, ctx.currentTime + startOffset);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + startOffset + 0.18);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + startOffset);
+        osc.stop(ctx.currentTime + startOffset + 0.19);
+      };
+      beep(0, 880);
+      beep(0.22, 660);
+    } catch {
+      // ignore audio policy
+    }
+  };
 
   const showToast = (text: string) => {
     setToast(text);
@@ -212,6 +237,7 @@ export function App() {
     let unsubStudents: (() => void) | undefined;
     let unsubCollect: (() => void) | undefined;
     let unsubHd: (() => void) | undefined;
+    let unsubDisconnect: (() => void) | undefined;
 
     (async () => {
       const [info, cfg, lic] = await Promise.all([
@@ -266,12 +292,25 @@ export function App() {
           showToast(`Đã thu ${item.files} tệp từ ${item.machine_name}`);
         }
       );
+
+      unsubDisconnect = await listenEvent<{
+        machine_name: string;
+        student_name: string;
+        ip: string;
+        time: string;
+      }>("student-disconnected", (ev) => {
+        const who = ev.student_name ? `${ev.machine_name} (${ev.student_name})` : ev.machine_name;
+        const msg = `⚠ CẢNH BÁO: ${who} [${ev.ip}] vừa bị ngắt kết nối lúc ${ev.time}!`;
+        setDisconnectAlert(msg);
+        playAlertBeep();
+      });
     })();
 
     return () => {
       unsubStudents?.();
       unsubCollect?.();
       unsubHd?.();
+      unsubDisconnect?.();
     };
   }, []);
 
@@ -467,6 +506,11 @@ export function App() {
   const switchToTeacherRole = async () => {
     setRole("teacher");
     setSetupDone(true);
+    try {
+      await setStudentAutostart(false);
+    } catch {
+      // ignore if not elevated
+    }
     await persistConfig({ setup_done: true, role: "teacher" });
     try {
       await startTeacherServer(port, passphrase, adminPassword, teacherName);
@@ -518,6 +562,12 @@ export function App() {
             passphrase: cfg.passphrase,
             teacher_ip: cfg.teacher_ip,
           });
+          // Register Windows Task Scheduler auto-start + 1-min watchdog against Task Manager termination
+          try {
+            await setStudentAutostart(true);
+          } catch {
+            // ignore if non-admin
+          }
           // Hide quietly to System Tray after initial student setup
           setTimeout(() => void hideToTray(), 1500);
         }}
@@ -890,6 +940,20 @@ export function App() {
           </button>
         </div>
       </div>
+
+      {/* REAL-TIME DISCONNECT ALERT BANNER */}
+      {disconnectAlert && (
+        <div className="flex-shrink-0 bg-rose-600 text-white px-4 py-2 text-xs font-bold flex items-center justify-between gap-3 shadow-md">
+          <span>{disconnectAlert}</span>
+          <button
+            type="button"
+            onClick={() => setDisconnectAlert(null)}
+            className="px-2.5 py-0.5 rounded-lg bg-white/20 hover:bg-white/30 text-[11px]"
+          >
+            Đã biết
+          </button>
+        </div>
+      )}
 
       {/* 4. MAIN MONITOR CANVAS WITH DONG SON DRUM + VIETNAM MAP WATERMARK */}
       <main className="relative flex-1 overflow-y-auto p-5 bg-white dark:bg-slate-950">

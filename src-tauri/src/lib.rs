@@ -61,7 +61,7 @@ fn get_system_info(state: State<'_, AppState>) -> SystemInfo {
 
     SystemInfo {
         app_name: "Lớp Học Tin".to_string(),
-        version: "2.2.0".to_string(),
+        version: "2.2.1".to_string(),
         author: "Phạm Văn Thành (thanhpv)".to_string(),
         local_ip,
         hostname,
@@ -258,6 +258,16 @@ fn install_local_update(installer_path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn set_student_autostart(enable: bool) -> Result<(), String> {
+    if enable {
+        control::install_student_autostart()
+    } else {
+        control::remove_student_autostart();
+        Ok(())
+    }
+}
+
+#[tauri::command]
 fn open_lan_firewall(port: Option<u16>) -> Result<(), String> {
     control::open_lan_firewall(port.unwrap_or(DEFAULT_TCP_PORT), protocol::DEFAULT_UDP_PORT)
 }
@@ -445,6 +455,7 @@ pub fn run() {
             push_lan_update,
             install_local_update,
             open_lan_firewall,
+            set_student_autostart,
             wake_machine,
             capture_self_preview,
             start_student_agent,

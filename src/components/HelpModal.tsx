@@ -53,9 +53,9 @@ const GUIDE_SECTIONS: GuideSection[] = [
           "Khi cài mới mở phần mềm lần đầu, hệ thống hiển thị 2 lựa chọn: Máy Giáo Viên hoặc Máy Học Sinh. Nếu chọn Máy Giáo Viên sẽ mở toàn bộ tính năng và đặt Mật khẩu phòng máy + Mật khẩu chuyển đổi. Nếu chọn Máy Học Sinh sẽ chỉ hiển thị giao diện kết nối gọn nhẹ và tự ẩn vào khay hệ thống (System Tray).",
       },
       {
-        heading: "Khay hệ thống (System Tray) & Xác thực mật khẩu với Máy Giáo Viên",
+        heading: "Khay hệ thống, Tự khởi động & Chống tắt trên Máy Học Sinh",
         detail:
-          "Trên Máy Học Sinh, ứng dụng tự ẩn vào khay hệ thống góc dưới phải (bấm biểu tượng để mở lại, hoặc tự động bật lên khi Giáo viên phát bài / trình chiếu / trò chơi / nhắn tin). Khi bấm 'Về GV' hoặc 'Ngắt kết nối', mật khẩu sẽ được đối chiếu trực tiếp với mật khẩu trên Máy Giáo Viên — đúng mới cho chuyển đổi.",
+          "Trên Máy Học Sinh, ứng dụng tự động đăng ký khởi động cùng Windows (Task Scheduler) kèm cơ chế tự bật lại sau 1 phút nếu bị tắt qua Task Manager, ẩn gọn vào khay hệ thống (System Tray) và tự bật lên khi Giáo viên phát bài/trình chiếu. Khi máy học sinh bị ngắt kết nối đột ngột, Máy Giáo Viên sẽ phát âm báo + cảnh báo đỏ ngay lập tức. Khi bấm 'Về GV' hoặc 'Ngắt kết nối', mật khẩu được đối chiếu trực tiếp với Máy Giáo Viên.",
       },
     ],
   },

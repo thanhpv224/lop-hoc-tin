@@ -465,6 +465,18 @@ async fn handle_student_conn(
     }
 
     writer_task.abort();
-    clients.write().await.remove(&client_id);
+    let removed = clients.write().await.remove(&client_id);
+    if let Some(c) = removed {
+        let now = Local::now().format("%H:%M:%S").to_string();
+        let _ = app.emit(
+            "student-disconnected",
+            serde_json::json!({
+                "machine_name": c.info.machine_name,
+                "student_name": c.info.student_name,
+                "ip": c.info.ip,
+                "time": now
+            }),
+        );
+    }
     let _ = app.emit("students-changed", ());
 }

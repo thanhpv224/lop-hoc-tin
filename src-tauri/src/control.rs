@@ -164,3 +164,88 @@ pub fn open_lan_firewall(tcp_port: u16, udp_port: u16) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// Registers a native Windows Task Scheduler job for Student mode:
+/// - Starts automatically when Windows logs in (LogonTrigger)
+/// - Watchdog checks every 1 minute (TimeTrigger + Repetition PT1M) with MultipleInstancesPolicy=IgnoreNew
+///   so if a student kills the app via Task Manager, Windows automatically relaunches it!
+pub fn install_student_autostart() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let exe_str = exe.to_string_lossy().replace('&', "&amp;");
+        let xml = format!(
+            r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Author>Pham Van Thanh (thanhpv)</Author>
+    <Description>Lop Hoc Tin (May Hoc Sinh): Tu khoi dong cung Windows va tu bat lai neu bi tat.</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+    </LogonTrigger>
+    <TimeTrigger>
+      <Repetition>
+        <Interval>PT1M</Interval>
+        <StopAtDurationEnd>false</StopAtDurationEnd>
+      </Repetition>
+      <StartBoundary>2026-01-01T00:00:00</StartBoundary>
+      <Enabled>true</Enabled>
+    </TimeTrigger>
+  </Triggers>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <RestartOnFailure>
+      <Interval>PT1M</Interval>
+      <Count>999</Count>
+    </RestartOnFailure>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>{exe_str}</Command>
+    </Exec>
+  </Actions>
+</Task>"#
+        );
+
+        let xml_path = std::env::temp_dir().join("LopHocTin_AutoStart.xml");
+        // Write UTF-16 LE with BOM as required by schtasks /XML
+        let mut utf16_bytes = vec![0xFFu8, 0xFEu8];
+        for unit in xml.encode_utf16() {
+            utf16_bytes.extend_from_slice(&unit.to_le_bytes());
+        }
+        std::fs::write(&xml_path, utf16_bytes).map_err(|e| e.to_string())?;
+
+        let out = Command::new("schtasks")
+            .args([
+                "/Create",
+                "/TN",
+                "LopHocTin_HocSinh",
+                "/XML",
+                &xml_path.to_string_lossy(),
+                "/F",
+            ])
+            .output()
+            .map_err(|e| e.to_string())?;
+
+        let _ = std::fs::remove_file(&xml_path);
+        if !out.status.success() {
+            return Err("Không thể đăng ký tự khởi động cùng Windows (thử chạy quyền Administrator).".to_string());
+        }
+    }
+    Ok(())
+}
+
+/// Removes the Student auto-start/watchdog task when switching back to Teacher mode.
+pub fn remove_student_autostart() {
+    #[cfg(windows)]
+    {
+        let _ = Command::new("schtasks")
+            .args(["/Delete", "/TN", "LopHocTin_HocSinh", "/F"])
+            .output();
+    }
+}
