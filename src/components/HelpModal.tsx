@@ -99,6 +99,11 @@ const GUIDE_SECTIONS: GuideSection[] = [
           "Ngắt kết nối Internet ra ngoài nhưng vẫn giữ nguyên mạng LAN nội bộ để giáo viên tiếp tục giám sát, phát bài và thu bài bình thường.",
       },
       {
+        heading: "Chặn Web & App (Danh sách Trang web & Phần mềm/Game bị chặn / được dùng)",
+        detail:
+          "Bấm 'Chặn Web & App' trong tab Giám sát & Điều khiển để quản lý 2 nhóm danh sách (có sẵn mẫu Facebook, TikTok, YouTube, Poki, CrazyGames, GameVui, Y8, Roblox, Minecraft, Liên Minh, Valorant, BlueStacks, Zalo, Discord... và danh sách được phép dùng như OLM, VioEdu, Scratch, Code.org, Word, Excel, VS Code...). Có thể bật/tắt, thêm hoặc xóa tự do rồi bấm 'Áp dụng chặn' hoặc 'Gỡ tất cả chặn'.",
+      },
+      {
         heading: "Mở nhanh Web / Ứng dụng, Tắt loa & Bật máy qua mạng LAN (Wake-on-LAN)",
         detail:
           "• Mở nhanh: Mở đồng loạt link bài học hoặc phần mềm trên máy học sinh.\n• Bật máy (LAN): Phần mềm tự động ghi nhớ địa chỉ MAC của các máy học sinh mỗi khi kết nối. Đầu giờ học, giáo viên bấm 'Bật máy (LAN)' → 'Bật tất cả máy đang tắt' (hoặc chọn từng máy) để đánh thức cả phòng máy qua dây mạng LAN (máy học sinh cần bật Wake on LAN trong BIOS/card mạng).",

@@ -36,6 +36,7 @@ import {
   Rocket,
   Search,
   Settings,
+  ShieldAlert,
   ShieldCheck,
   Square,
   Sun,
@@ -59,6 +60,7 @@ import { SetupWizard } from "./components/SetupWizard";
 import { StudentCard } from "./components/StudentCard";
 import { StudentMode } from "./components/StudentMode";
 import { WakeOnLanModal } from "./components/WakeOnLanModal";
+import { WebAppPolicyModal } from "./components/WebAppPolicyModal";
 import {
   checkAndInstallOnlineUpdate,
   collectWork,
@@ -247,6 +249,7 @@ export function App() {
   const [examModalTab, setExamModalTab] = useState<null | "bank" | "cv7991" | "lan_exam">(null);
   const [gameHubOpen, setGameHubOpen] = useState(false);
   const [wolOpen, setWolOpen] = useState(false);
+  const [webAppPolicyOpen, setWebAppPolicyOpen] = useState(false);
   const [msgModalOpen, setMsgModalOpen] = useState(false);
   const [msgText, setMsgText] = useState("");
   const [urlModalOpen, setUrlModalOpen] = useState(false);
@@ -1001,6 +1004,7 @@ export function App() {
                 <RibbonBtn icon={Keyboard} label="Mở chuột phím" colorClass="text-teal-700 dark:text-teal-400" onClick={() => handleInputLock(false)} />
                 <RibbonBtn icon={WifiOff} label="Chặn mạng" colorClass="text-teal-700 dark:text-teal-400" onClick={() => handleInternet(true)} />
                 <RibbonBtn icon={Globe} label="Mở mạng" colorClass="text-teal-700 dark:text-teal-400" onClick={() => handleInternet(false)} />
+                <RibbonBtn icon={ShieldAlert} label="Chặn Web & App" colorClass="text-rose-600 dark:text-rose-400" onClick={() => setWebAppPolicyOpen(true)} />
                 <RibbonBtn icon={VolumeX} label="Tắt/Bật loa" colorClass="text-teal-700 dark:text-teal-400" onClick={handleMuteToggle} />
                 <RibbonBtn icon={Rocket} label="Mở nhanh" colorClass="text-teal-700 dark:text-teal-400" onClick={() => setUrlModalOpen(true)} />
                 <RibbonBtn icon={MessageSquare} label="Nhắn tin" colorClass="text-purple-700 dark:text-purple-400" onClick={() => setMsgModalOpen(true)} />
@@ -2220,6 +2224,28 @@ export function App() {
           </div>
         </div>
       )}
+
+      {/* Web & App Policy Modal */}
+      <WebAppPolicyModal
+        open={webAppPolicyOpen}
+        targetCount={targetIds.length}
+        onClose={() => setWebAppPolicyOpen(false)}
+        onApply={async (payload) => {
+          if (targetIds.length === 0) {
+            showToast("Chưa có máy học sinh trực tuyến nào!");
+            return;
+          }
+          await sendClassroomCommand(targetIds, "web_app_policy", payload);
+          if (payload.enabled) {
+            showToast(
+              `Đã áp dụng chặn ${payload.blocked_domains.length} web & ${payload.blocked_apps.length} phần mềm/game tới ${targetIds.length} máy`
+            );
+          } else {
+            showToast(`Đã gỡ toàn bộ chặn Web & App cho ${targetIds.length} máy`);
+          }
+          setWebAppPolicyOpen(false);
+        }}
+      />
 
       {/* Toast */}
       {toast && (

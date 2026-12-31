@@ -5,9 +5,12 @@
 use std::net::UdpSocket;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 static INPUT_HOOK_ACTIVE: AtomicBool = AtomicBool::new(false);
 static INPUT_HOOK_THREAD_ID: AtomicU32 = AtomicU32::new(0);
+static APP_BLOCKER_ACTIVE: AtomicBool = AtomicBool::new(false);
+static BLOCKED_APPS_LIST: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
 
 #[cfg(windows)]
 unsafe extern "system" fn low_level_block_proc(
@@ -141,6 +144,207 @@ pub fn set_internet_blocked(blocked: bool) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     let _ = blocked;
+    Ok(())
+}
+
+fn normalize_domain(raw: &str) -> String {
+    let mut s = raw.trim().to_lowercase();
+    if let Some(rest) = s.strip_prefix("https://") {
+        s = rest.to_string();
+    } else if let Some(rest) = s.strip_prefix("http://") {
+        s = rest.to_string();
+    }
+    if let Some((host, _)) = s.split_once('/') {
+        s = host.to_string();
+    }
+    if let Some((host, _)) = s.split_once(':') {
+        s = host.to_string();
+    }
+    if let Some(rest) = s.strip_prefix("www.") {
+        s = rest.to_string();
+    }
+    s.trim_matches('.').to_string()
+}
+
+fn normalize_exe(raw: &str) -> String {
+    let mut s = raw.trim().to_lowercase();
+    if !s.is_empty() && !s.ends_with(".exe") {
+        s.push_str(".exe");
+    }
+    s
+}
+
+/// Applies Website (Windows hosts + DNS flush) and Application/Game blocking policy on the student PC.
+/// Allowed lists always take priority over blocked lists.
+pub fn apply_web_app_policy(
+    enabled: bool,
+    blocked_domains: Vec<String>,
+    allowed_domains: Vec<String>,
+    blocked_apps: Vec<String>,
+    allowed_apps: Vec<String>,
+) -> Result<(), String> {
+    let allowed_doms: Vec<String> = allowed_domains
+        .iter()
+        .map(|d| normalize_domain(d))
+        .filter(|d| !d.is_empty())
+        .collect();
+
+    let effective_domains: Vec<String> = if enabled {
+        blocked_domains
+            .iter()
+            .map(|d| normalize_domain(d))
+            .filter(|d| !d.is_empty() && d.contains('.'))
+            .filter(|d| {
+                !allowed_doms
+                    .iter()
+                    .any(|a| d == a || d.ends_with(&format!(".{a}")))
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+
+    // 1. Apply website filter via Windows hosts file
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        const START_MARKER: &str = "# >>> LOP_HOC_TIN_WEB_FILTER_START";
+        const END_MARKER: &str = "# <<< LOP_HOC_TIN_WEB_FILTER_END";
+
+        let hosts_path = std::path::Path::new(r"C:\Windows\System32\drivers\etc\hosts");
+        if let Ok(existing) = std::fs::read_to_string(hosts_path) {
+            let mut cleaned = Vec::new();
+            let mut skipping = false;
+            for line in existing.lines() {
+                if line.trim() == START_MARKER {
+                    skipping = true;
+                    continue;
+                }
+                if line.trim() == END_MARKER {
+                    skipping = false;
+                    continue;
+                }
+                if !skipping {
+                    cleaned.push(line);
+                }
+            }
+            let mut out = cleaned.join("\r\n");
+            if !out.ends_with("\r\n") && !out.is_empty() {
+                out.push_str("\r\n");
+            }
+            if !effective_domains.is_empty() {
+                out.push_str(START_MARKER);
+                out.push_str("\r\n");
+                for dom in &effective_domains {
+                    out.push_str(&format!("0.0.0.0 {dom}\r\n"));
+                    out.push_str(&format!("0.0.0.0 www.{dom}\r\n"));
+                    out.push_str(&format!(":: {dom}\r\n"));
+                    out.push_str(&format!(":: www.{dom}\r\n"));
+                }
+                out.push_str(END_MARKER);
+                out.push_str("\r\n");
+            }
+            let _ = std::fs::write(hosts_path, out);
+            let _ = Command::new("ipconfig")
+                .args(["/flushdns"])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output();
+        }
+    }
+
+    // 2. Apply on-demand application/game process blocker (0% CPU when disabled)
+    let protected = [
+        "lop-hoc-tin.exe",
+        "explorer.exe",
+        "dwm.exe",
+        "csrss.exe",
+        "svchost.exe",
+        "winlogon.exe",
+        "system",
+    ];
+    let allowed_app_set: Vec<String> = allowed_apps
+        .iter()
+        .map(|a| normalize_exe(a))
+        .filter(|a| !a.is_empty())
+        .collect();
+
+    let effective_apps: Vec<String> = if enabled {
+        blocked_apps
+            .iter()
+            .map(|a| normalize_exe(a))
+            .filter(|a| !a.is_empty())
+            .filter(|a| !protected.contains(&a.as_str()))
+            .filter(|a| !allowed_app_set.iter().any(|ok| ok == a))
+            .collect()
+    } else {
+        Vec::new()
+    };
+
+    let list_mutex = BLOCKED_APPS_LIST.get_or_init(|| Mutex::new(Vec::new()));
+    if let Ok(mut guard) = list_mutex.lock() {
+        *guard = effective_apps.clone();
+    }
+
+    if effective_apps.is_empty() {
+        APP_BLOCKER_ACTIVE.store(false, Ordering::SeqCst);
+        return Ok(());
+    }
+
+    #[cfg(windows)]
+    {
+        if !APP_BLOCKER_ACTIVE.swap(true, Ordering::SeqCst) {
+            std::thread::spawn(|| {
+                use std::os::windows::process::CommandExt;
+                const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+                while APP_BLOCKER_ACTIVE.load(Ordering::SeqCst) {
+                    let targets: Vec<String> = BLOCKED_APPS_LIST
+                        .get()
+                        .and_then(|m| m.lock().ok().map(|g| g.clone()))
+                        .unwrap_or_default();
+
+                    if targets.is_empty() {
+                        APP_BLOCKER_ACTIVE.store(false, Ordering::SeqCst);
+                        break;
+                    }
+
+                    if let Ok(out) = Command::new("tasklist")
+                        .args(["/FO", "CSV", "/NH"])
+                        .creation_flags(CREATE_NO_WINDOW)
+                        .output()
+                    {
+                        let stdout = String::from_utf8_lossy(&out.stdout);
+                        let mut to_kill: Vec<String> = Vec::new();
+                        for line in stdout.lines() {
+                            if let Some(first_col) = line.split(',').next() {
+                                let proc_name = first_col.trim().trim_matches('"').to_lowercase();
+                                if targets.iter().any(|t| t == &proc_name)
+                                    && !to_kill.iter().any(|k| k == &proc_name)
+                                {
+                                    to_kill.push(proc_name);
+                                }
+                            }
+                        }
+                        for proc_name in to_kill {
+                            let _ = Command::new("taskkill")
+                                .args(["/F", "/IM", &proc_name])
+                                .creation_flags(CREATE_NO_WINDOW)
+                                .output();
+                        }
+                    }
+
+                    for _ in 0..10 {
+                        if !APP_BLOCKER_ACTIVE.load(Ordering::SeqCst) {
+                            break;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(200));
+                    }
+                }
+            });
+        }
+    }
+
     Ok(())
 }
 

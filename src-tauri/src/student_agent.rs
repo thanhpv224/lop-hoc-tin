@@ -3,8 +3,8 @@
 // Author: thanhpv
 
 use crate::control::{
-    get_primary_mac_address, inject_remote_input, open_target, power_action, set_input_locked,
-    set_internet_blocked,
+    apply_web_app_policy, get_primary_mac_address, inject_remote_input, open_target, power_action,
+    set_input_locked, set_internet_blocked,
 };
 use crate::discovery::discover_teacher;
 use crate::files::{desktop_dir, zip_folder_to_bytes};
@@ -208,6 +208,40 @@ impl StudentAgent {
                         "internet" => {
                             let block = pkt.header.payload.get("block").and_then(|v| v.as_bool()).unwrap_or(true);
                             let _ = set_internet_blocked(block);
+                        }
+                        "web_app_policy" => {
+                            let enabled = pkt
+                                .header
+                                .payload
+                                .get("enabled")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(true);
+                            let extract_list = |key: &str| -> Vec<String> {
+                                pkt.header
+                                    .payload
+                                    .get(key)
+                                    .and_then(|v| v.as_array())
+                                    .map(|arr| {
+                                        arr.iter()
+                                            .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                                            .collect()
+                                    })
+                                    .unwrap_or_default()
+                            };
+                            let blocked_domains = extract_list("blocked_domains");
+                            let allowed_domains = extract_list("allowed_domains");
+                            let blocked_apps = extract_list("blocked_apps");
+                            let allowed_apps = extract_list("allowed_apps");
+                            let _ = tokio::task::spawn_blocking(move || {
+                                let _ = apply_web_app_policy(
+                                    enabled,
+                                    blocked_domains,
+                                    allowed_domains,
+                                    blocked_apps,
+                                    allowed_apps,
+                                );
+                            })
+                            .await;
                         }
                         "open" => {
                             if let Some(t) = pkt.header.payload.get("target").and_then(|v| v.as_str()) {
