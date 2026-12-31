@@ -1,0 +1,295 @@
+// Copyright (c) 2026 thanhpv. All rights reserved.
+// Project: Lớp Học Tin — Modern Computer Lab Management System
+// Author: thanhpv
+
+mod config;
+mod control;
+mod discovery;
+mod files;
+mod protocol;
+mod screen;
+mod server;
+mod student_agent;
+
+use base64::{engine::general_purpose::STANDARD as B64, Engine};
+use config::{load_app_config, save_app_config, AppConfig};
+use protocol::DEFAULT_TCP_PORT;
+use serde::Serialize;
+use server::{StudentInfo, TeacherServer};
+use sha2::{Digest, Sha256};
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+use student_agent::StudentAgent;
+use tauri::{AppHandle, State};
+
+pub struct AppState {
+    pub teacher: TeacherServer,
+    pub student: StudentAgent,
+}
+
+#[derive(Serialize)]
+pub struct SystemInfo {
+    pub app_name: String,
+    pub version: String,
+    pub author: String,
+    pub local_ip: String,
+    pub hostname: String,
+    pub default_port: u16,
+    pub server_running: bool,
+    pub broadcasting: bool,
+}
+
+#[tauri::command]
+fn get_system_info(state: State<'_, AppState>) -> SystemInfo {
+    let local_ip = local_ip_address::local_ip()
+        .map(|ip| ip.to_string())
+        .unwrap_or_else(|_| "127.0.0.1".to_string());
+    let hostname = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .unwrap_or_else(|_| "MayGiaoVien".to_string());
+
+    SystemInfo {
+        app_name: "Lớp Học Tin".to_string(),
+        version: "1.0.0".to_string(),
+        author: "thanhpv".to_string(),
+        local_ip,
+        hostname,
+        default_port: DEFAULT_TCP_PORT,
+        server_running: state.teacher.is_running(),
+        broadcasting: state.teacher.is_broadcasting(),
+    }
+}
+
+#[tauri::command]
+async fn start_teacher_server(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    port: Option<u16>,
+    passphrase: String,
+    teacher_name: String,
+) -> Result<(), String> {
+    state
+        .teacher
+        .start(app, port.unwrap_or(DEFAULT_TCP_PORT), passphrase, teacher_name)
+        .await
+}
+
+#[tauri::command]
+async fn stop_teacher_server(state: State<'_, AppState>) -> Result<(), String> {
+    state.teacher.stop().await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn get_students(state: State<'_, AppState>) -> Result<Vec<StudentInfo>, String> {
+    Ok(state.teacher.list_students().await)
+}
+
+#[tauri::command]
+async fn send_classroom_command(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    cmd: String,
+    payload: serde_json::Value,
+) -> Result<usize, String> {
+    Ok(state
+        .teacher
+        .send_command(&ids, &cmd, payload, Vec::new())
+        .await)
+}
+
+#[tauri::command]
+async fn toggle_broadcast(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    enable: bool,
+    fps: Option<u64>,
+    width: Option<u32>,
+) -> Result<bool, String> {
+    state
+        .teacher
+        .set_broadcast(ids, enable, fps.unwrap_or(15), width.unwrap_or(1280))
+        .await;
+    Ok(state.teacher.is_broadcasting())
+}
+
+#[tauri::command]
+async fn distribute_file(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    file_path: String,
+) -> Result<usize, String> {
+    let path = Path::new(&file_path);
+    let file_name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| "Tên tệp không hợp lệ".to_string())?
+        .to_string();
+    let bytes = fs::read(path).map_err(|e| format!("Không đọc được tệp: {e}"))?;
+    Ok(state
+        .teacher
+        .send_command(
+            &ids,
+            "send_file",
+            serde_json::json!({ "name": file_name }),
+            bytes,
+        )
+        .await)
+}
+
+#[tauri::command]
+async fn collect_work(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    folder_name: String,
+) -> Result<usize, String> {
+    Ok(state
+        .teacher
+        .send_command(
+            &ids,
+            "collect_work",
+            serde_json::json!({ "folder": folder_name }),
+            Vec::new(),
+        )
+        .await)
+}
+
+#[tauri::command]
+fn load_config() -> AppConfig {
+    load_app_config()
+}
+
+#[tauri::command]
+fn save_config(cfg: AppConfig) -> Result<(), String> {
+    save_app_config(&cfg)
+}
+
+#[tauri::command]
+async fn push_lan_update(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    installer_path: String,
+) -> Result<usize, String> {
+    let path = Path::new(&installer_path);
+    let filename = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| "Tên tệp cập nhật không hợp lệ".to_string())?
+        .to_string();
+    let bytes = fs::read(path).map_err(|e| format!("Không đọc được tệp cập nhật: {e}"))?;
+    let mut hasher = Sha256::new();
+    hasher.update(&bytes);
+    let sha256 = format!("{:x}", hasher.finalize());
+
+    Ok(state
+        .teacher
+        .send_command(
+            &ids,
+            "lan_update",
+            serde_json::json!({ "filename": filename, "sha256": sha256 }),
+            bytes,
+        )
+        .await)
+}
+
+#[tauri::command]
+fn install_local_update(installer_path: String) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        if installer_path.to_lowercase().ends_with(".msi") {
+            Command::new("msiexec")
+                .args(["/i", &installer_path, "/qb"])
+                .spawn()
+                .map_err(|e| format!("Không thể chạy bộ cài MSI: {e}"))?;
+        } else {
+            Command::new(&installer_path)
+                .spawn()
+                .map_err(|e| format!("Không thể chạy bộ cài EXE: {e}"))?;
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = installer_path;
+    Ok(())
+}
+
+#[tauri::command]
+fn wake_machine(mac: String) -> Result<(), String> {
+    control::send_wol(&mac)
+}
+
+#[tauri::command]
+async fn capture_self_preview() -> Result<String, String> {
+    let jpg = tokio::task::spawn_blocking(|| screen::capture_jpeg(640, 65))
+        .await
+        .map_err(|e| e.to_string())??;
+    Ok(B64.encode(jpg))
+}
+
+#[tauri::command]
+async fn start_student_agent(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    teacher_ip: String,
+    port: Option<u16>,
+    passphrase: String,
+    machine_name: String,
+    student_name: String,
+) -> Result<(), String> {
+    state
+        .student
+        .start(
+            app,
+            teacher_ip,
+            port.unwrap_or(DEFAULT_TCP_PORT),
+            passphrase,
+            machine_name,
+            student_name,
+        )
+        .await
+}
+
+#[tauri::command]
+async fn stop_student_agent(state: State<'_, AppState>) -> Result<(), String> {
+    state.student.stop().await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn student_raise_hand(state: State<'_, AppState>, on: bool) -> Result<(), String> {
+    state.student.raise_hand(on).await
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(AppState {
+            teacher: TeacherServer::new(),
+            student: StudentAgent::new(),
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_system_info,
+            load_config,
+            save_config,
+            start_teacher_server,
+            stop_teacher_server,
+            get_students,
+            send_classroom_command,
+            toggle_broadcast,
+            distribute_file,
+            collect_work,
+            push_lan_update,
+            install_local_update,
+            wake_machine,
+            capture_self_preview,
+            start_student_agent,
+            stop_student_agent,
+            student_raise_hand,
+        ])
+        .run(tauri::generate_context!())
+        .expect("Lỗi khởi chạy ứng dụng Lớp Học Tin");
+}

@@ -1,0 +1,190 @@
+// Copyright (c) 2026 thanhpv. All rights reserved.
+// Project: Lớp Học Tin — Tauri v2 IPC Wrapper with safe browser fallback
+
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { relaunch } from "@tauri-apps/plugin-process";
+import { check } from "@tauri-apps/plugin-updater";
+import type { StudentInfo, SystemInfo } from "../types";
+
+export interface AppConfig {
+  teacher_name: string;
+  port: number;
+  passphrase: string;
+  broadcast_fps: number;
+  broadcast_width: number;
+}
+
+export const isTauriRuntime = (): boolean =>
+  typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+export async function getSystemInfo(): Promise<SystemInfo> {
+  if (!isTauriRuntime()) {
+    return {
+      app_name: "Lớp Học Tin",
+      version: "1.0.0",
+      author: "thanhpv",
+      local_ip: "192.168.1.10",
+      hostname: "GV-PHONGMAY-01",
+      default_port: 5600,
+      server_running: true,
+      broadcasting: false,
+    };
+  }
+  return invoke<SystemInfo>("get_system_info");
+}
+
+export async function startTeacherServer(
+  port: number,
+  passphrase: string,
+  teacherName: string
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("start_teacher_server", {
+    port,
+    passphrase,
+    teacherName,
+  });
+}
+
+export async function stopTeacherServer(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("stop_teacher_server");
+}
+
+export async function getStudents(): Promise<StudentInfo[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<StudentInfo[]>("get_students");
+}
+
+export async function sendClassroomCommand(
+  ids: string[],
+  cmd: string,
+  payload: Record<string, unknown> = {}
+): Promise<number> {
+  if (!isTauriRuntime()) return ids.length;
+  return invoke<number>("send_classroom_command", { ids, cmd, payload });
+}
+
+export async function toggleBroadcast(
+  ids: string[],
+  enable: boolean,
+  fps = 15,
+  width = 1280
+): Promise<boolean> {
+  if (!isTauriRuntime()) return enable;
+  return invoke<boolean>("toggle_broadcast", { ids, enable, fps, width });
+}
+
+export async function pickAndDistributeFile(ids: string[]): Promise<{ sent: number; path: string } | null> {
+  if (!isTauriRuntime()) {
+    return { sent: ids.length, path: "BaiTap_ThucHanh.docx" };
+  }
+  const selected = await openDialog({
+    multiple: false,
+    title: "Chọn tệp để gửi tới học sinh",
+  });
+  if (!selected || Array.isArray(selected)) return null;
+  const sent = await invoke<number>("distribute_file", { ids, filePath: selected });
+  return { sent, path: selected };
+}
+
+export async function collectWork(ids: string[], folderName: string): Promise<number> {
+  if (!isTauriRuntime()) return ids.length;
+  return invoke<number>("collect_work", { ids, folderName });
+}
+
+export async function startStudentAgent(params: {
+  teacherIp: string;
+  port: number;
+  passphrase: string;
+  machineName: string;
+  studentName: string;
+}): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("start_student_agent", params);
+}
+
+export async function stopStudentAgent(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("stop_student_agent");
+}
+
+export async function studentRaiseHand(on: boolean): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("student_raise_hand", { on });
+}
+
+export async function loadAppConfig(): Promise<AppConfig> {
+  if (!isTauriRuntime()) {
+    return {
+      teacher_name: "Phòng Tin Học 01",
+      port: 5600,
+      passphrase: "LopHocTin@2026",
+      broadcast_fps: 15,
+      broadcast_width: 1280,
+    };
+  }
+  return invoke<AppConfig>("load_config");
+}
+
+export async function saveAppConfig(cfg: AppConfig): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("save_config", { cfg });
+}
+
+export async function checkAndInstallOnlineUpdate(
+  onProgress?: (msg: string) => void
+): Promise<{ updated: boolean; version?: string; message: string }> {
+  if (!isTauriRuntime()) {
+    return {
+      updated: false,
+      message: "Chế độ xem thử trình duyệt — chạy bản Desktop để kiểm tra cập nhật GitHub.",
+    };
+  }
+  onProgress?.("Đang kết nối GitHub Releases...");
+  const update = await check();
+  if (!update) {
+    return { updated: false, message: "Bạn đang dùng phiên bản mới nhất của Lớp Học Tin!" };
+  }
+  onProgress?.(`Tìm thấy phiên bản ${update.version}. Đang tải và xác thực chữ ký...`);
+  await update.downloadAndInstall();
+  onProgress?.("Cài đặt hoàn tất, đang khởi động lại...");
+  await relaunch();
+  return { updated: true, version: update.version, message: `Đã cập nhật lên v${update.version}` };
+}
+
+export async function pickAndInstallLocalUpdate(): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  const selected = await openDialog({
+    multiple: false,
+    title: "Chọn bộ cài Lớp Học Tin (.msi hoặc .exe)",
+    filters: [{ name: "Bộ cài Windows", extensions: ["msi", "exe"] }],
+  });
+  if (!selected || Array.isArray(selected)) return false;
+  await invoke("install_local_update", { installerPath: selected });
+  return true;
+}
+
+export async function pickAndPushLanUpdate(ids: string[]): Promise<{ sent: number; path: string } | null> {
+  if (!isTauriRuntime()) {
+    return { sent: ids.length, path: "LopHocTin_1.1.0_x64.msi" };
+  }
+  const selected = await openDialog({
+    multiple: false,
+    title: "Chọn bộ cài (.msi / .exe) để đẩy xuống máy học sinh qua LAN",
+    filters: [{ name: "Bộ cài Windows", extensions: ["msi", "exe"] }],
+  });
+  if (!selected || Array.isArray(selected)) return null;
+  const sent = await invoke<number>("push_lan_update", { ids, installerPath: selected });
+  return { sent, path: selected };
+}
+
+export async function listenEvent<T>(
+  event: string,
+  handler: (payload: T) => void
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<T>(event, (e) => handler(e.payload));
+}

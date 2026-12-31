@@ -1,0 +1,374 @@
+// Copyright (c) 2026 thanhpv. All rights reserved.
+// Project: Lớp Học Tin — Modern Computer Lab Management System
+// Author: thanhpv
+
+use crate::discovery::run_teacher_beacon;
+use crate::files::{desktop_dir, unzip_bytes_to_folder};
+use crate::protocol::{CryptoChannel, PacketHeader};
+use crate::screen::capture_jpeg;
+use base64::{engine::general_purpose::STANDARD as B64, Engine};
+use chrono::Local;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::{mpsc, RwLock};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StudentInfo {
+    pub id: String,
+    pub machine_name: String,
+    pub student_name: String,
+    pub ip: String,
+    pub online: bool,
+    pub locked: bool,
+    pub internet_blocked: bool,
+    pub muted: bool,
+    pub hand_raised: bool,
+    pub broadcasting: bool,
+    pub thumbnail_b64: Option<String>,
+    pub last_seen: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct OutgoingMsg {
+    pub header: PacketHeader,
+    pub binary: Arc<Vec<u8>>,
+}
+
+struct ConnectedClient {
+    info: StudentInfo,
+    tx: mpsc::Sender<OutgoingMsg>,
+}
+
+pub struct TeacherServer {
+    clients: Arc<RwLock<HashMap<String, ConnectedClient>>>,
+    running: Arc<AtomicBool>,
+    broadcasting: Arc<AtomicBool>,
+}
+
+impl TeacherServer {
+    pub fn new() -> Self {
+        Self {
+            clients: Arc::new(RwLock::new(HashMap::new())),
+            running: Arc::new(AtomicBool::new(false)),
+            broadcasting: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.running.load(Ordering::Relaxed)
+    }
+
+    pub fn is_broadcasting(&self) -> bool {
+        self.broadcasting.load(Ordering::Relaxed)
+    }
+
+    pub async fn start(
+        &self,
+        app: AppHandle,
+        port: u16,
+        passphrase: String,
+        teacher_name: String,
+    ) -> Result<(), String> {
+        if self.running.swap(true, Ordering::SeqCst) {
+            return Ok(());
+        }
+
+        let listener = TcpListener::bind(("0.0.0.0", port))
+            .await
+            .map_err(|e| {
+                self.running.store(false, Ordering::SeqCst);
+                format!("Cổng {port} đang bận hoặc không thể mở: {e}")
+            })?;
+
+        let crypto = CryptoChannel::from_passphrase(&passphrase);
+        let clients = self.clients.clone();
+        let running = self.running.clone();
+
+        // Start single-socket UDP discovery beacon
+        let beacon_running = running.clone();
+        tokio::spawn(async move {
+            run_teacher_beacon(teacher_name, port, beacon_running).await;
+        });
+
+        // Main async TCP accept loop
+        tokio::spawn(async move {
+            while running.load(Ordering::Relaxed) {
+                match tokio::time::timeout(Duration::from_millis(500), listener.accept()).await {
+                    Ok(Ok((stream, addr))) => {
+                        let _ = stream.set_nodelay(true);
+                        let c_clients = clients.clone();
+                        let c_crypto = crypto.clone();
+                        let c_app = app.clone();
+                        let ip = addr.ip().to_string();
+                        tokio::spawn(async move {
+                            handle_student_conn(stream, ip, c_crypto, c_clients, c_app).await;
+                        });
+                    }
+                    Ok(Err(_)) => break,
+                    Err(_) => continue,
+                }
+            }
+        });
+
+        Ok(())
+    }
+
+    pub async fn stop(&self) {
+        self.broadcasting.store(false, Ordering::SeqCst);
+        self.running.store(false, Ordering::SeqCst);
+        self.clients.write().await.clear();
+    }
+
+    pub async fn list_students(&self) -> Vec<StudentInfo> {
+        let map = self.clients.read().await;
+        let mut list: Vec<StudentInfo> = map.values().map(|c| c.info.clone()).collect();
+        list.sort_by(|a, b| a.machine_name.cmp(&b.machine_name));
+        list
+    }
+
+    pub async fn send_command(
+        &self,
+        ids: &[String],
+        cmd: &str,
+        payload: serde_json::Value,
+        binary: Vec<u8>,
+    ) -> usize {
+        let bin = Arc::new(binary);
+        let mut map = self.clients.write().await;
+        let mut sent = 0usize;
+
+        for (id, client) in map.iter_mut() {
+            if !ids.is_empty() && !ids.contains(id) {
+                continue;
+            }
+            match cmd {
+                "lock" => {
+                    client.info.locked = payload.get("on").and_then(|v| v.as_bool()).unwrap_or(true);
+                }
+                "internet" => {
+                    client.info.internet_blocked =
+                        payload.get("block").and_then(|v| v.as_bool()).unwrap_or(true);
+                }
+                "mute" => {
+                    client.info.muted = payload.get("on").and_then(|v| v.as_bool()).unwrap_or(true);
+                }
+                "clear_hand" => {
+                    client.info.hand_raised = false;
+                }
+                _ => {}
+            }
+            let msg = OutgoingMsg {
+                header: PacketHeader {
+                    cmd: cmd.to_string(),
+                    payload: payload.clone(),
+                },
+                binary: bin.clone(),
+            };
+            if client.tx.try_send(msg).is_ok() {
+                sent += 1;
+            }
+        }
+        sent
+    }
+
+    /// Starts or stops Teacher screen broadcast.
+    /// Encodes each frame ONCE and shares via Arc<Vec<u8>> across all selected student channels!
+    pub async fn set_broadcast(&self, ids: Vec<String>, enable: bool, fps: u64, width: u32) {
+        if !enable {
+            self.broadcasting.store(false, Ordering::SeqCst);
+            let _ = self
+                .send_command(&ids, "broadcast_stop", serde_json::json!({}), Vec::new())
+                .await;
+            let mut map = self.clients.write().await;
+            for c in map.values_mut() {
+                c.info.broadcasting = false;
+            }
+            return;
+        }
+
+        if self.broadcasting.swap(true, Ordering::SeqCst) {
+            return;
+        }
+
+        let clients = self.clients.clone();
+        let broadcasting = self.broadcasting.clone();
+        let frame_interval = Duration::from_millis((1000 / fps.max(1).min(30)) as u64);
+
+        tokio::spawn(async move {
+            {
+                let mut map = clients.write().await;
+                for (id, c) in map.iter_mut() {
+                    if ids.is_empty() || ids.contains(id) {
+                        c.info.broadcasting = true;
+                    }
+                }
+            }
+
+            while broadcasting.load(Ordering::Relaxed) {
+                let start = tokio::time::Instant::now();
+                let encoded = tokio::task::spawn_blocking(move || capture_jpeg(width, 65)).await;
+
+                if let Ok(Ok(jpeg_bytes)) = encoded {
+                    let shared = Arc::new(jpeg_bytes);
+                    let map = clients.read().await;
+                    for (id, client) in map.iter() {
+                        if !ids.is_empty() && !ids.contains(id) {
+                            continue;
+                        }
+                        let msg = OutgoingMsg {
+                            header: PacketHeader {
+                                cmd: "broadcast_frame".to_string(),
+                                payload: serde_json::json!({ "w": width }),
+                            },
+                            binary: shared.clone(),
+                        };
+                        // Non-blocking try_send: drops stale frame for lagging clients instead of stalling class
+                        let _ = client.tx.try_send(msg);
+                    }
+                }
+
+                let elapsed = start.elapsed();
+                if elapsed < frame_interval {
+                    tokio::time::sleep(frame_interval - elapsed).await;
+                }
+            }
+        });
+    }
+}
+
+async fn handle_student_conn(
+    stream: TcpStream,
+    ip: String,
+    crypto: CryptoChannel,
+    clients: Arc<RwLock<HashMap<String, ConnectedClient>>>,
+    app: AppHandle,
+) {
+    let (mut reader, mut writer) = stream.into_split();
+
+    // Expect hello packet first
+    let Ok(hello) = crypto.read_packet(&mut reader).await else {
+        return;
+    };
+    if hello.header.cmd != "hello" {
+        return;
+    }
+
+    let machine_name = hello
+        .header
+        .payload
+        .get("machine_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("May-HS")
+        .to_string();
+    let student_name = hello
+        .header
+        .payload
+        .get("student_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let client_id = format!("{machine_name}@{ip}");
+
+    let (tx, mut rx) = mpsc::channel::<OutgoingMsg>(16);
+
+    let info = StudentInfo {
+        id: client_id.clone(),
+        machine_name: machine_name.clone(),
+        student_name,
+        ip: ip.clone(),
+        online: true,
+        locked: false,
+        internet_blocked: false,
+        muted: false,
+        hand_raised: false,
+        broadcasting: false,
+        thumbnail_b64: None,
+        last_seen: Local::now().format("%H:%M:%S").to_string(),
+    };
+
+    clients
+        .write()
+        .await
+        .insert(client_id.clone(), ConnectedClient { info, tx });
+    let _ = app.emit("students-changed", ());
+
+    // Dedicated writer task per client
+    let w_crypto = crypto.clone();
+    let writer_task = tokio::spawn(async move {
+        while let Some(msg) = rx.recv().await {
+            if w_crypto
+                .write_packet(&mut writer, &msg.header, &msg.binary)
+                .await
+                .is_err()
+            {
+                break;
+            }
+        }
+    });
+
+    // Reader loop
+    while let Ok(pkt) = crypto.read_packet(&mut reader).await {
+        let now = Local::now().format("%H:%M:%S").to_string();
+        match pkt.header.cmd.as_str() {
+            "thumb" => {
+                let b64 = B64.encode(&pkt.binary);
+                if let Some(c) = clients.write().await.get_mut(&client_id) {
+                    c.info.thumbnail_b64 = Some(b64);
+                    c.info.last_seen = now;
+                }
+                let _ = app.emit("students-changed", ());
+            }
+            "raise_hand" => {
+                let raised = pkt
+                    .header
+                    .payload
+                    .get("on")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                if let Some(c) = clients.write().await.get_mut(&client_id) {
+                    c.info.hand_raised = raised;
+                    c.info.last_seen = now;
+                }
+                let _ = app.emit("students-changed", ());
+            }
+            "work_zip" => {
+                let folder_name = pkt
+                    .header
+                    .payload
+                    .get("folder")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("ThuBai");
+                let dest = desktop_dir()
+                    .join("LopHocTin_ThuBai")
+                    .join(folder_name)
+                    .join(&machine_name);
+                let count = unzip_bytes_to_folder(&pkt.binary, &dest).unwrap_or(0);
+                let _ = app.emit(
+                    "work-collected",
+                    serde_json::json!({
+                        "machine_name": machine_name,
+                        "files": count,
+                        "dest": dest.to_string_lossy()
+                    }),
+                );
+            }
+            "ping" => {
+                if let Some(c) = clients.write().await.get_mut(&client_id) {
+                    c.info.last_seen = now;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    writer_task.abort();
+    clients.write().await.remove(&client_id);
+    let _ = app.emit("students-changed", ());
+}

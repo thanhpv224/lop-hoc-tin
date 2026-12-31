@@ -1,0 +1,264 @@
+// Copyright (c) 2026 thanhpv. All rights reserved.
+// Project: Lớp Học Tin — Modern Computer Lab Management System
+// Author: thanhpv
+
+use crate::control::{open_target, power_action, set_input_locked, set_internet_blocked};
+use crate::discovery::discover_teacher;
+use crate::files::{desktop_dir, zip_folder_to_bytes};
+use crate::protocol::{CryptoChannel, PacketHeader};
+use crate::screen::capture_jpeg;
+use base64::{engine::general_purpose::STANDARD as B64, Engine};
+use sha2::{Digest, Sha256};
+use std::fs;
+use std::process::Command;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter};
+use tokio::net::TcpStream;
+use tokio::sync::mpsc;
+
+pub struct StudentAgent {
+    running: Arc<AtomicBool>,
+    outgoing_tx: Arc<tokio::sync::RwLock<Option<mpsc::Sender<(PacketHeader, Vec<u8>)>>>>,
+}
+
+impl StudentAgent {
+    pub fn new() -> Self {
+        Self {
+            running: Arc::new(AtomicBool::new(false)),
+            outgoing_tx: Arc::new(tokio::sync::RwLock::new(None)),
+        }
+    }
+
+    pub async fn start(
+        &self,
+        app: AppHandle,
+        teacher_ip: String,
+        port: u16,
+        passphrase: String,
+        machine_name: String,
+        student_name: String,
+    ) -> Result<(), String> {
+        if self.running.swap(true, Ordering::SeqCst) {
+            return Ok(());
+        }
+
+        let running = self.running.clone();
+        let out_slot = self.outgoing_tx.clone();
+        let crypto = CryptoChannel::from_passphrase(&passphrase);
+
+        tokio::spawn(async move {
+            while running.load(Ordering::Relaxed) {
+                let target = if teacher_ip.trim().is_empty() {
+                    match discover_teacher(5).await {
+                        Ok((ip, p)) => format!("{ip}:{p}"),
+                        Err(_) => {
+                            tokio::time::sleep(Duration::from_secs(2)).await;
+                            continue;
+                        }
+                    }
+                } else {
+                    format!("{}:{port}", teacher_ip.trim())
+                };
+
+                let Ok(stream) = TcpStream::connect(&target).await else {
+                    let _ = app.emit("student-status", serde_json::json!({ "connected": false, "target": target }));
+                    tokio::time::sleep(Duration::from_secs(3)).await;
+                    continue;
+                };
+                let _ = stream.set_nodelay(true);
+                let _ = app.emit("student-status", serde_json::json!({ "connected": true, "target": target }));
+
+                let (mut reader, mut writer) = stream.into_split();
+                let (tx, mut rx) = mpsc::channel::<(PacketHeader, Vec<u8>)>(16);
+                *out_slot.write().await = Some(tx.clone());
+
+                // Send hello handshake
+                let _ = tx
+                    .send((
+                        PacketHeader {
+                            cmd: "hello".to_string(),
+                            payload: serde_json::json!({
+                                "machine_name": machine_name,
+                                "student_name": student_name
+                            }),
+                        },
+                        Vec::new(),
+                    ))
+                    .await;
+
+                // Writer task
+                let w_crypto = crypto.clone();
+                let w_task = tokio::spawn(async move {
+                    while let Some((h, b)) = rx.recv().await {
+                        if w_crypto.write_packet(&mut writer, &h, &b).await.is_err() {
+                            break;
+                        }
+                    }
+                });
+
+                // Lightweight thumbnail sender (every 3s, non-blocking)
+                let t_tx = tx.clone();
+                let t_running = running.clone();
+                let thumb_task = tokio::spawn(async move {
+                    while t_running.load(Ordering::Relaxed) {
+                        if let Ok(Ok(jpg)) = tokio::task::spawn_blocking(|| capture_jpeg(320, 55)).await {
+                            if t_tx
+                                .try_send((
+                                    PacketHeader {
+                                        cmd: "thumb".to_string(),
+                                        payload: serde_json::json!({}),
+                                    },
+                                    jpg,
+                                ))
+                                .is_err()
+                            {
+                                break;
+                            }
+                        }
+                        tokio::time::sleep(Duration::from_secs(3)).await;
+                    }
+                });
+
+                // Event-driven command receiver — ZERO 100Hz UI polling!
+                while let Ok(pkt) = crypto.read_packet(&mut reader).await {
+                    match pkt.header.cmd.as_str() {
+                        "broadcast_frame" => {
+                            let b64 = B64.encode(&pkt.binary);
+                            let _ = app.emit("broadcast-frame", b64);
+                        }
+                        "broadcast_stop" => {
+                            let _ = app.emit("broadcast-stop", ());
+                        }
+                        "lock" => {
+                            let on = pkt.header.payload.get("on").and_then(|v| v.as_bool()).unwrap_or(true);
+                            let _ = set_input_locked(on);
+                            let _ = app.emit("student-lock", on);
+                        }
+                        "internet" => {
+                            let block = pkt.header.payload.get("block").and_then(|v| v.as_bool()).unwrap_or(true);
+                            let _ = set_internet_blocked(block);
+                        }
+                        "open" => {
+                            if let Some(t) = pkt.header.payload.get("target").and_then(|v| v.as_str()) {
+                                let _ = open_target(t);
+                            }
+                        }
+                        "message" => {
+                            if let Some(text) = pkt.header.payload.get("text").and_then(|v| v.as_str()) {
+                                let _ = app.emit("teacher-message", text.to_string());
+                            }
+                        }
+                        "send_file" => {
+                            if let Some(name) = pkt.header.payload.get("name").and_then(|v| v.as_str()) {
+                                let dest_dir = desktop_dir().join("TaiLieu_LopHocTin");
+                                let _ = fs::create_dir_all(&dest_dir);
+                                let _ = fs::write(dest_dir.join(name), &pkt.binary);
+                                let _ = app.emit("teacher-message", format!("Đã nhận tệp: {name} (Desktop\\TaiLieu_LopHocTin)"));
+                            }
+                        }
+                        "collect_work" => {
+                            let folder = pkt
+                                .header
+                                .payload
+                                .get("folder")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("BaiTap")
+                                .to_string();
+                            let src = desktop_dir().join(&folder);
+                            if let Ok(Ok(zip_bytes)) =
+                                tokio::task::spawn_blocking(move || zip_folder_to_bytes(&src)).await
+                            {
+                                let _ = tx
+                                    .send((
+                                        PacketHeader {
+                                            cmd: "work_zip".to_string(),
+                                            payload: serde_json::json!({ "folder": folder }),
+                                        },
+                                        zip_bytes,
+                                    ))
+                                    .await;
+                            }
+                        }
+                        "lan_update" => {
+                            let filename = pkt
+                                .header
+                                .payload
+                                .get("filename")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("LopHocTin_Update.msi");
+                            let expected_sha = pkt
+                                .header
+                                .payload
+                                .get("sha256")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("");
+
+                            let mut hasher = Sha256::new();
+                            hasher.update(&pkt.binary);
+                            let actual_sha = format!("{:x}", hasher.finalize());
+
+                            if !expected_sha.is_empty() && actual_sha == expected_sha {
+                                let tmp_path = std::env::temp_dir().join(format!("LopHocTin_{filename}"));
+                                if fs::write(&tmp_path, &pkt.binary).is_ok() {
+                                    let _ = app.emit(
+                                        "teacher-message",
+                                        "Đang tự động nâng cấp Lớp Học Tin từ máy giáo viên...",
+                                    );
+                                    #[cfg(windows)]
+                                    {
+                                        if filename.to_lowercase().ends_with(".msi") {
+                                            let _ = Command::new("msiexec")
+                                                .args(["/i", &tmp_path.to_string_lossy(), "/qn", "/norestart"])
+                                                .spawn();
+                                        } else {
+                                            let _ = Command::new(&tmp_path).arg("/S").spawn();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        "shutdown" => {
+                            let _ = power_action(false);
+                        }
+                        "restart" => {
+                            let _ = power_action(true);
+                        }
+                        _ => {}
+                    }
+                }
+
+                thumb_task.abort();
+                w_task.abort();
+                *out_slot.write().await = None;
+                let _ = app.emit("student-status", serde_json::json!({ "connected": false }));
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+        });
+
+        Ok(())
+    }
+
+    pub async fn stop(&self) {
+        self.running.store(false, Ordering::SeqCst);
+        *self.outgoing_tx.write().await = None;
+    }
+
+    pub async fn raise_hand(&self, on: bool) -> Result<(), String> {
+        if let Some(tx) = self.outgoing_tx.read().await.as_ref() {
+            tx.send((
+                PacketHeader {
+                    cmd: "raise_hand".to_string(),
+                    payload: serde_json::json!({ "on": on }),
+                },
+                Vec::new(),
+            ))
+            .await
+            .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+}
