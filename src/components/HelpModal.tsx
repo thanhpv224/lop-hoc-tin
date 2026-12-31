@@ -76,9 +76,9 @@ const GUIDE_SECTIONS: GuideSection[] = [
           "Chọn các máy muốn trình chiếu (hoặc để mặc định toàn lớp) → bấm 'Trình chiếu'. Khi bấm 'Dừng trình chiếu', toàn bộ máy học sinh sẽ tự thoát màn hình trình chiếu ngay lập tức (kèm cơ chế tự thoát an toàn sau 4 giây nếu mất tín hiệu mạng).",
       },
       {
-        heading: "Chiếu máy HS & Điều khiển máy",
+        heading: "Điều khiển chuột & bàn phím máy học sinh từ xa",
         detail:
-          "Chọn 1 máy học sinh tiêu biểu để phóng to bài làm cho cả lớp quan sát hoặc hỗ trợ trực tiếp.",
+          "Chọn 1 máy học sinh → bấm 'Điều khiển máy' (hoặc bấm 'Bật điều khiển chuột & phím' trong cửa sổ Xem HD). Di chuột, nhấp trái/phải, cuộn chuột và gõ phím (kể cả tiếng Việt) trực tiếp trên màn hình học sinh với độ trễ thấp (~8 FPS). Có sẵn nút gửi tổ hợp Ctrl+C, Ctrl+V, Alt+Tab, Win. Bấm Shift+Esc hoặc nút 'Tắt điều khiển' để thoát.",
       },
     ],
   },
@@ -99,9 +99,9 @@ const GUIDE_SECTIONS: GuideSection[] = [
           "Ngắt kết nối Internet ra ngoài nhưng vẫn giữ nguyên mạng LAN nội bộ để giáo viên tiếp tục giám sát, phát bài và thu bài bình thường.",
       },
       {
-        heading: "Mở nhanh Web / Ứng dụng & Tắt loa",
+        heading: "Mở nhanh Web / Ứng dụng, Tắt loa & Bật máy qua mạng LAN (Wake-on-LAN)",
         detail:
-          "Bấm 'Mở nhanh', nhập đường link bài học (VD: https://scratch.mit.edu) hoặc tên phần mềm (VD: notepad, mspaint) để mở đồng loạt trên tất cả máy học sinh. Bấm 'Tắt loa' để tắt/bật âm thanh hàng loạt.",
+          "• Mở nhanh: Mở đồng loạt link bài học hoặc phần mềm trên máy học sinh.\n• Bật máy (LAN): Phần mềm tự động ghi nhớ địa chỉ MAC của các máy học sinh mỗi khi kết nối. Đầu giờ học, giáo viên bấm 'Bật máy (LAN)' → 'Bật tất cả máy đang tắt' (hoặc chọn từng máy) để đánh thức cả phòng máy qua dây mạng LAN (máy học sinh cần bật Wake on LAN trong BIOS/card mạng).",
       },
     ],
   },
@@ -227,9 +227,9 @@ const GUIDE_SECTIONS: GuideSection[] = [
           "Mỗi máy cài mới được dùng thử đầy đủ 7 ngày. Để mở khóa vĩnh viễn miễn phí cho mục đích giáo dục, bấm 'Bản quyền' ở góc dưới phải → Sao chép Mã máy (LHT-XXXX-XXXX-XXXX) → gửi Zalo 0962999920 (Phạm Văn Thành) để nhận mã mở khóa LHTKEY.",
       },
       {
-        heading: "Cập nhật 2 tầng (GitHub & Đẩy qua LAN)",
+        heading: "Cập nhật thông minh (Online GitHub, Cập nhật tất cả máy HS từ máy chủ & Đẩy qua LAN)",
         detail:
-          "Máy Giáo viên vào Cài đặt → 'Kiểm tra bản mới (GitHub)' để tự cập nhật. Sau đó bấm 'Đẩy cập nhật cho máy HS qua LAN' để nâng cấp đồng loạt toàn phòng máy không cần đi cắm USB từng máy.",
+          "Vào Cài đặt → Cập nhật & Tác giả:\n• Kiểm tra bản mới (GitHub): Tự cập nhật Máy Giáo Viên.\n• Cập nhật tất cả máy học sinh từ máy chủ: Ra lệnh cho toàn bộ máy học sinh đang trực tuyến tự kiểm tra, tải bản mới có chữ ký số từ GitHub và tự cài đặt lại (có bảng theo dõi tiến trình từng máy).\n• Đẩy tệp cập nhật qua LAN: Dành cho phòng máy học sinh bị chặn Internet, chọn file .msi/.exe để gửi qua LAN.",
       },
       {
         heading: "Xử lý sự cố thường gặp",

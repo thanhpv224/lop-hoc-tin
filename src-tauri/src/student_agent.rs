@@ -2,7 +2,10 @@
 // Project: Lớp Học Tin — Modern Computer Lab Management System
 // Author: thanhpv
 
-use crate::control::{open_target, power_action, set_input_locked, set_internet_blocked};
+use crate::control::{
+    get_primary_mac_address, inject_remote_input, open_target, power_action, set_input_locked,
+    set_internet_blocked,
+};
 use crate::discovery::discover_teacher;
 use crate::files::{desktop_dir, zip_folder_to_bytes};
 use crate::protocol::{CryptoChannel, PacketHeader};
@@ -84,14 +87,16 @@ impl StudentAgent {
                 let (tx, mut rx) = mpsc::channel::<(PacketHeader, Vec<u8>)>(16);
                 *out_slot.write().await = Some(tx.clone());
 
-                // Send hello handshake
+                // Send hello handshake including primary MAC address for Wake-on-LAN registry
+                let my_mac = get_primary_mac_address();
                 let _ = tx
                     .send((
                         PacketHeader {
                             cmd: "hello".to_string(),
                             payload: serde_json::json!({
                                 "machine_name": machine_name,
-                                "student_name": student_name
+                                "student_name": student_name,
+                                "mac_address": my_mac
                             }),
                         },
                         Vec::new(),
@@ -108,16 +113,24 @@ impl StudentAgent {
                     }
                 });
 
-                // Adaptive thumbnail (480px q70) & HD zoom (1440px q82) sender
+                // Adaptive thumbnail (480px q70), HD zoom (1440px q82), and Fast Remote Control (1280px q76 ~8 FPS)
                 let t_tx = tx.clone();
                 let t_running = running.clone();
                 let hd_mode = Arc::new(AtomicBool::new(false));
+                let fast_mode = Arc::new(AtomicBool::new(false));
                 let t_hd = hd_mode.clone();
+                let t_fast = fast_mode.clone();
                 let thumb_task = tokio::spawn(async move {
                     while t_running.load(Ordering::Relaxed) {
                         if t_hd.load(Ordering::Relaxed) {
+                            let is_fast = t_fast.load(Ordering::Relaxed);
+                            let (w, q, delay_ms) = if is_fast {
+                                (1280u32, 76u8, 120u64)
+                            } else {
+                                (1440u32, 82u8, 400u64)
+                            };
                             if let Ok(Ok(jpg)) =
-                                tokio::task::spawn_blocking(|| capture_jpeg(1440, 82)).await
+                                tokio::task::spawn_blocking(move || capture_jpeg(w, q)).await
                             {
                                 if t_tx
                                     .try_send((
@@ -132,7 +145,7 @@ impl StudentAgent {
                                     break;
                                 }
                             }
-                            tokio::time::sleep(Duration::from_millis(450)).await;
+                            tokio::time::sleep(Duration::from_millis(delay_ms)).await;
                         } else {
                             if let Ok(Ok(jpg)) =
                                 tokio::task::spawn_blocking(|| capture_jpeg(480, 70)).await
@@ -160,7 +173,12 @@ impl StudentAgent {
                     match pkt.header.cmd.as_str() {
                         "watch_hd" => {
                             let on = pkt.header.payload.get("on").and_then(|v| v.as_bool()).unwrap_or(false);
+                            let fast = pkt.header.payload.get("fast").and_then(|v| v.as_bool()).unwrap_or(false);
                             hd_mode.store(on, Ordering::SeqCst);
+                            fast_mode.store(on && fast, Ordering::SeqCst);
+                        }
+                        "remote_input" => {
+                            inject_remote_input(&pkt.header.payload);
                         }
                         "verify_admin_result" => {
                             let _ = app.emit("student-admin-verify", pkt.header.payload.clone());
@@ -235,6 +253,9 @@ impl StudentAgent {
                                     ))
                                     .await;
                             }
+                        }
+                        "online_update" => {
+                            let _ = app.emit("student-online-update", ());
                         }
                         "lan_update" => {
                             let filename = pkt

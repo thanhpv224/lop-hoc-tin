@@ -10,10 +10,69 @@ use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use chrono::Local;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::fs;
+use std::path::PathBuf;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
 };
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KnownMachine {
+    pub machine_name: String,
+    pub student_name: String,
+    pub ip: String,
+    pub mac_address: String,
+    pub last_seen: String,
+}
+
+fn known_machines_path() -> PathBuf {
+    let base = std::env::var("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| std::env::temp_dir());
+    base.join("vn.thanhpv.lophoc-tin").join("known_machines.json")
+}
+
+pub fn load_known_machines() -> Vec<KnownMachine> {
+    let path = known_machines_path();
+    if let Ok(text) = fs::read_to_string(&path) {
+        if let Ok(list) = serde_json::from_str::<Vec<KnownMachine>>(&text) {
+            return list;
+        }
+    }
+    Vec::new()
+}
+
+pub fn upsert_known_machine(entry: KnownMachine) {
+    if entry.mac_address.trim().is_empty() {
+        return;
+    }
+    let path = known_machines_path();
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let mut list = load_known_machines();
+    if let Some(existing) = list.iter_mut().find(|m| m.machine_name == entry.machine_name) {
+        *existing = entry;
+    } else {
+        list.push(entry);
+    }
+    list.sort_by(|a, b| a.machine_name.cmp(&b.machine_name));
+    if let Ok(json) = serde_json::to_string_pretty(&list) {
+        let _ = fs::write(&path, json);
+    }
+}
+
+pub fn remove_known_machine(machine_name: &str) {
+    let path = known_machines_path();
+    let list: Vec<KnownMachine> = load_known_machines()
+        .into_iter()
+        .filter(|m| m.machine_name != machine_name)
+        .collect();
+    if let Ok(json) = serde_json::to_string_pretty(&list) {
+        let _ = fs::write(&path, json);
+    }
+}
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 use tokio::net::{TcpListener, TcpStream};
@@ -25,6 +84,7 @@ pub struct StudentInfo {
     pub machine_name: String,
     pub student_name: String,
     pub ip: String,
+    pub mac_address: String,
     pub online: bool,
     pub locked: bool,
     pub input_locked: bool,
@@ -321,7 +381,25 @@ async fn handle_student_conn(
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string();
+    let mac_address = hello
+        .header
+        .payload
+        .get("mac_address")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
     let client_id = format!("{machine_name}@{ip}");
+    let now_str = Local::now().format("%d/%m %H:%M").to_string();
+
+    if !mac_address.is_empty() {
+        upsert_known_machine(KnownMachine {
+            machine_name: machine_name.clone(),
+            student_name: student_name.clone(),
+            ip: ip.clone(),
+            mac_address: mac_address.clone(),
+            last_seen: now_str,
+        });
+    }
 
     let (tx, mut rx) = mpsc::channel::<OutgoingMsg>(16);
 
@@ -330,6 +408,7 @@ async fn handle_student_conn(
         machine_name: machine_name.clone(),
         student_name,
         ip: ip.clone(),
+        mac_address,
         online: true,
         locked: false,
         input_locked: false,
@@ -460,6 +539,14 @@ async fn handle_student_conn(
                     obj.insert("time".to_string(), serde_json::json!(now));
                 }
                 let _ = app.emit("game-answer", payload);
+            }
+            "update_status" => {
+                let mut payload = pkt.header.payload.clone();
+                if let Some(obj) = payload.as_object_mut() {
+                    obj.insert("machine_name".to_string(), serde_json::json!(machine_name));
+                    obj.insert("time".to_string(), serde_json::json!(now));
+                }
+                let _ = app.emit("student-update-status", payload);
             }
             "ping" => {
                 if let Some(c) = clients.write().await.get_mut(&client_id) {

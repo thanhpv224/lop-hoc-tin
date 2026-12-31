@@ -2,7 +2,7 @@
 // Project: Lớp Học Tin v2.2.0 — Excel-Style Tabbed Ribbon, Setup Wizard, HD Zoom & Tray Agent
 // Author: Phạm Văn Thành (thanhpv) — Zalo: 0962999920 — Cty CP Mía Đường Lam Sơn
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Cast,
   CheckCircle2,
@@ -57,6 +57,7 @@ import { RandomPickerModal } from "./components/RandomPickerModal";
 import { SetupWizard } from "./components/SetupWizard";
 import { StudentCard } from "./components/StudentCard";
 import { StudentMode } from "./components/StudentMode";
+import { WakeOnLanModal } from "./components/WakeOnLanModal";
 import {
   checkAndInstallOnlineUpdate,
   collectWork,
@@ -226,9 +227,12 @@ export function App() {
   const [students, setStudents] = useState<StudentInfo[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  // Sharp HD Zoom state
+  // Sharp HD Zoom & Remote Control state
   const [zoomStudent, setZoomStudent] = useState<StudentInfo | null>(null);
   const [zoomHdFrame, setZoomHdFrame] = useState<string | null>(null);
+  const [remoteControlOn, setRemoteControlOn] = useState(false);
+  const zoomImgRef = useRef<HTMLImageElement | null>(null);
+  const lastMoveSentRef = useRef<number>(0);
 
   // Modals
   const [helpOpen, setHelpOpen] = useState(false);
@@ -239,6 +243,7 @@ export function App() {
   const [lessonAiOpen, setLessonAiOpen] = useState(false);
   const [examModalTab, setExamModalTab] = useState<null | "bank" | "cv7991" | "lan_exam">(null);
   const [gameHubOpen, setGameHubOpen] = useState(false);
+  const [wolOpen, setWolOpen] = useState(false);
   const [msgModalOpen, setMsgModalOpen] = useState(false);
   const [msgText, setMsgText] = useState("");
   const [urlModalOpen, setUrlModalOpen] = useState(false);
@@ -250,6 +255,9 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [disconnectAlert, setDisconnectAlert] = useState<string | null>(null);
   const [updateStatus, setUpdateStatus] = useState<string | null>(null);
+  const [studentUpdateLogs, setStudentUpdateLogs] = useState<
+    Array<{ machine_name: string; message: string; time: string }>
+  >([]);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
 
   const playAlertBeep = () => {
@@ -300,6 +308,7 @@ export function App() {
     let unsubCollect: (() => void) | undefined;
     let unsubHd: (() => void) | undefined;
     let unsubDisconnect: (() => void) | undefined;
+    let unsubStudentUpd: (() => void) | undefined;
 
     (async () => {
       const [info, cfg, lic] = await Promise.all([
@@ -366,6 +375,17 @@ export function App() {
         setDisconnectAlert(msg);
         playAlertBeep();
       });
+
+      unsubStudentUpd = await listenEvent<{
+        machine_name: string;
+        message: string;
+        time: string;
+      }>("student-update-status", (ev) => {
+        setStudentUpdateLogs((prev) => {
+          const rest = prev.filter((x) => x.machine_name !== ev.machine_name);
+          return [ev, ...rest];
+        });
+      });
     })();
 
     return () => {
@@ -373,23 +393,142 @@ export function App() {
       unsubCollect?.();
       unsubHd?.();
       unsubDisconnect?.();
+      unsubStudentUpd?.();
     };
   }, []);
 
-  // Request HD 1440px stream when opening Zoom on a student, stop HD when closed
-  const openStudentZoom = async (s: StudentInfo) => {
+  // Request HD stream when opening Zoom (fast=true for smooth remote control)
+  const openStudentZoom = async (s: StudentInfo, withControl = false) => {
     setZoomHdFrame(null);
     setZoomStudent(s);
-    await sendClassroomCommand([s.id], "watch_hd", { on: true });
+    setRemoteControlOn(withControl);
+    await sendClassroomCommand([s.id], "watch_hd", { on: true, fast: withControl });
+  };
+
+  const toggleRemoteControlMode = async () => {
+    if (!zoomStudent) return;
+    const next = !remoteControlOn;
+    setRemoteControlOn(next);
+    await sendClassroomCommand([zoomStudent.id], "watch_hd", { on: true, fast: next });
   };
 
   const closeStudentZoom = async () => {
     if (zoomStudent) {
-      await sendClassroomCommand([zoomStudent.id], "watch_hd", { on: false });
+      await sendClassroomCommand([zoomStudent.id], "watch_hd", { on: false, fast: false });
     }
+    setRemoteControlOn(false);
     setZoomStudent(null);
     setZoomHdFrame(null);
   };
+
+  // Compute exact normalized (0..1) mouse coordinates inside an object-contain image
+  const getNormalizedMousePos = (e: React.MouseEvent<HTMLImageElement>) => {
+    const img = zoomImgRef.current;
+    if (!img || !img.naturalWidth || !img.naturalHeight) return null;
+    const rect = img.getBoundingClientRect();
+    const imgRatio = img.naturalWidth / img.naturalHeight;
+    const boxRatio = rect.width / rect.height;
+
+    let renderW = rect.width;
+    let renderH = rect.height;
+    let offsetX = 0;
+    let offsetY = 0;
+    if (boxRatio > imgRatio) {
+      renderW = rect.height * imgRatio;
+      offsetX = (rect.width - renderW) / 2;
+    } else {
+      renderH = rect.width / imgRatio;
+      offsetY = (rect.height - renderH) / 2;
+    }
+
+    const x = (e.clientX - rect.left - offsetX) / renderW;
+    const y = (e.clientY - rect.top - offsetY) / renderH;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+    return { x, y };
+  };
+
+  const sendRemoteInput = (payload: Record<string, unknown>) => {
+    if (!zoomStudent || !remoteControlOn) return;
+    void sendClassroomCommand([zoomStudent.id], "remote_input", payload);
+  };
+
+  // Keyboard forwarding while Remote Control is active
+  useEffect(() => {
+    if (!zoomStudent || !remoteControlOn) return;
+
+    const mapSpecialVk = (e: KeyboardEvent): number | null => {
+      const map: Record<string, number> = {
+        Backspace: 0x08,
+        Tab: 0x09,
+        Enter: 0x0d,
+        Shift: 0x10,
+        Control: 0x11,
+        Alt: 0x12,
+        CapsLock: 0x14,
+        Escape: 0x1b,
+        " ": 0x20,
+        PageUp: 0x21,
+        PageDown: 0x22,
+        End: 0x23,
+        Home: 0x24,
+        ArrowLeft: 0x25,
+        ArrowUp: 0x26,
+        ArrowRight: 0x27,
+        ArrowDown: 0x28,
+        Insert: 0x2d,
+        Delete: 0x2e,
+        Meta: 0x5b,
+        F1: 0x70, F2: 0x71, F3: 0x72, F4: 0x73, F5: 0x74, F6: 0x75,
+        F7: 0x76, F8: 0x77, F9: 0x78, F10: 0x79, F11: 0x7a, F12: 0x7b,
+      };
+      if (e.key in map) return map[e.key];
+      if (e.key.length === 1 && (e.ctrlKey || e.altKey)) {
+        const code = e.key.toUpperCase().charCodeAt(0);
+        if ((code >= 65 && code <= 90) || (code >= 48 && code <= 57)) return code;
+      }
+      return null;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      // Ctrl+Shift+Esc exits remote control mode cleanly on Teacher PC
+      if (e.key === "Escape" && e.shiftKey) {
+        e.preventDefault();
+        setRemoteControlOn(false);
+        return;
+      }
+      e.preventDefault();
+      const specialVk = mapSpecialVk(e);
+      if (specialVk !== null) {
+        void sendClassroomCommand([zoomStudent.id], "remote_input", {
+          kind: "key_down",
+          vk: specialVk,
+        });
+      } else if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        void sendClassroomCommand([zoomStudent.id], "remote_input", {
+          kind: "key_down",
+          text: e.key,
+        });
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      const specialVk = mapSpecialVk(e);
+      if (specialVk !== null) {
+        e.preventDefault();
+        void sendClassroomCommand([zoomStudent.id], "remote_input", {
+          kind: "key_up",
+          vk: specialVk,
+        });
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+    };
+  }, [zoomStudent, remoteControlOn]);
 
   const filteredStudents = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -580,6 +719,18 @@ export function App() {
       setUpdateStatus(msg);
       showToast(msg);
     }
+  };
+
+  const handleUpdateAllStudentsOnline = async () => {
+    if (onlineCount === 0) {
+      showToast("Chưa có máy học sinh trực tuyến nào để gửi lệnh cập nhật!");
+      return;
+    }
+    setStudentUpdateLogs([]);
+    const sent = await sendClassroomCommand([], "online_update", {});
+    const msg = `Đã gửi lệnh cập nhật từ máy chủ GitHub tới tất cả ${sent} máy học sinh!`;
+    setUpdateStatus(msg);
+    showToast(msg);
   };
 
   const switchToTeacherRole = async () => {
@@ -789,8 +940,8 @@ export function App() {
                   colorClass="text-blue-700 dark:text-blue-400"
                   onClick={() => {
                     const first = students.find((s) => targetIds.includes(s.id));
-                    if (first) void openStudentZoom(first);
-                    else showToast("Hãy chọn 1 máy học sinh để xem & hỗ trợ!");
+                    if (first) void openStudentZoom(first, true);
+                    else showToast("Hãy chọn 1 máy học sinh để điều khiển chuột & bàn phím!");
                   }}
                 />
               </div>
@@ -820,7 +971,7 @@ export function App() {
             {/* Group: Nguồn máy */}
             <div className="flex flex-col justify-between">
               <div className="flex items-center gap-0.5">
-                <RibbonBtn icon={Zap} label="Bật máy" colorClass="text-rose-600 dark:text-rose-400" onClick={() => showToast("Đã gửi tín hiệu Wake-on-LAN tới phòng máy")} />
+                <RibbonBtn icon={Zap} label="Bật máy (LAN)" colorClass="text-amber-600 dark:text-amber-400" onClick={() => setWolOpen(true)} />
                 <RibbonBtn icon={Power} label="Tắt máy" colorClass="text-rose-600 dark:text-rose-400" onClick={() => handlePower(false)} />
                 <RibbonBtn icon={RefreshCw} label="Khởi động lại" colorClass="text-rose-600 dark:text-rose-400" onClick={() => handlePower(true)} />
               </div>
@@ -1176,6 +1327,14 @@ export function App() {
           targetIds={targetIds}
           onNotify={showToast}
           onClose={() => setGameHubOpen(false)}
+        />
+      )}
+
+      {wolOpen && (
+        <WakeOnLanModal
+          onlineStudents={students}
+          onNotify={showToast}
+          onClose={() => setWolOpen(false)}
         />
       )}
 
@@ -1647,15 +1806,41 @@ export function App() {
                     </button>
                     <button
                       type="button"
+                      onClick={() => void handleUpdateAllStudentsOnline()}
+                      className="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold flex items-center gap-1.5"
+                    >
+                      <CloudDownload className="w-4 h-4" />
+                      Cập nhật tất cả máy học sinh từ máy chủ ({onlineCount} máy)
+                    </button>
+                    <button
+                      type="button"
                       onClick={handlePushLanUpdate}
                       className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
                     >
-                      Đẩy cập nhật cho {targetIds.length} máy HS qua LAN
+                      Đẩy tệp cập nhật cho {targetIds.length} máy HS qua LAN
                     </button>
                   </div>
                   {updateStatus && (
                     <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs">
                       {updateStatus}
+                    </div>
+                  )}
+                  {studentUpdateLogs.length > 0 && (
+                    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden text-xs">
+                      <div className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 font-bold">
+                        Tiến trình cập nhật từ máy chủ trên các máy học sinh ({studentUpdateLogs.length})
+                      </div>
+                      <div className="max-h-40 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                        {studentUpdateLogs.map((item) => (
+                          <div key={item.machine_name} className="px-3.5 py-2 flex items-center justify-between gap-3">
+                            <span className="font-bold">{item.machine_name}</span>
+                            <span className="text-slate-600 dark:text-slate-300 flex-1 truncate">
+                              {item.message}
+                            </span>
+                            <span className="text-slate-400 font-mono text-[10px]">{item.time}</span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
 
@@ -1733,7 +1918,7 @@ export function App() {
         </div>
       )}
 
-      {/* SHARP HD ZOOM STUDENT MODAL (1440px Quality 82) */}
+      {/* SHARP HD ZOOM & REMOTE CONTROL STUDENT MODAL */}
       {zoomStudent && (
         <div
           onClick={() => void closeStudentZoom()}
@@ -1743,19 +1928,55 @@ export function App() {
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-6xl rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xl"
           >
-            <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="font-bold text-sm flex items-center gap-2">
                   {zoomStudent.machine_name}
                   <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 text-[10px] font-bold">
-                    {zoomHdFrame ? "HD 1440p Sắc nét" : "Đang tải HD..."}
+                    {remoteControlOn
+                      ? "🟢 Đang điều khiển chuột & phím"
+                      : zoomHdFrame
+                      ? "HD 1440p Sắc nét"
+                      : "Đang tải HD..."}
                   </span>
                 </h3>
                 <p className="text-xs text-slate-500">
                   {zoomStudent.student_name} • {zoomStudent.ip}
+                  {remoteControlOn && " • Nhấn Shift+Esc để ngừng điều khiển"}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void toggleRemoteControlMode()}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
+                    remoteControlOn
+                      ? "bg-emerald-600 hover:bg-emerald-700 text-white shadow"
+                      : "bg-blue-600 hover:bg-blue-700 text-white"
+                  }`}
+                >
+                  <MousePointerClick className="w-3.5 h-3.5" />
+                  {remoteControlOn ? "Tắt điều khiển" : "Bật điều khiển chuột & phím"}
+                </button>
+                {remoteControlOn && (
+                  <div className="flex items-center gap-1">
+                    {[
+                      { label: "Ctrl+C", vks: [0x11, 0x43] },
+                      { label: "Ctrl+V", vks: [0x11, 0x56] },
+                      { label: "Alt+Tab", vks: [0x12, 0x09] },
+                      { label: "Win", vks: [0x5b] },
+                    ].map((sc) => (
+                      <button
+                        key={sc.label}
+                        type="button"
+                        onClick={() => sendRemoteInput({ kind: "key_combo", vks: sc.vks })}
+                        className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-mono font-bold"
+                      >
+                        {sc.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -1779,12 +2000,61 @@ export function App() {
                 </button>
               </div>
             </div>
-            <div className="aspect-video max-h-[78vh] w-full bg-slate-950 flex items-center justify-center">
+            <div className="aspect-video max-h-[78vh] w-full bg-slate-950 flex items-center justify-center select-none">
               {zoomHdFrame || zoomStudent.thumbnail_b64 ? (
                 <img
+                  ref={zoomImgRef}
+                  draggable={false}
                   src={`data:image/jpeg;base64,${zoomHdFrame || zoomStudent.thumbnail_b64}`}
                   alt={zoomStudent.machine_name}
-                  className="w-full h-full object-contain"
+                  className={`w-full h-full object-contain ${
+                    remoteControlOn ? "cursor-crosshair" : "cursor-default"
+                  }`}
+                  onContextMenu={(e) => {
+                    if (remoteControlOn) e.preventDefault();
+                  }}
+                  onMouseMove={(e) => {
+                    if (!remoteControlOn) return;
+                    const now = Date.now();
+                    if (now - lastMoveSentRef.current < 45) return;
+                    lastMoveSentRef.current = now;
+                    const pos = getNormalizedMousePos(e);
+                    if (pos) sendRemoteInput({ kind: "mouse_move", x: pos.x, y: pos.y });
+                  }}
+                  onMouseDown={(e) => {
+                    if (!remoteControlOn) return;
+                    e.preventDefault();
+                    const pos = getNormalizedMousePos(e);
+                    if (pos) {
+                      sendRemoteInput({
+                        kind: "mouse_down",
+                        x: pos.x,
+                        y: pos.y,
+                        button: e.button,
+                      });
+                    }
+                  }}
+                  onMouseUp={(e) => {
+                    if (!remoteControlOn) return;
+                    e.preventDefault();
+                    const pos = getNormalizedMousePos(e);
+                    if (pos) {
+                      sendRemoteInput({
+                        kind: "mouse_up",
+                        x: pos.x,
+                        y: pos.y,
+                        button: e.button,
+                      });
+                    }
+                  }}
+                  onWheel={(e) => {
+                    if (!remoteControlOn) return;
+                    e.preventDefault();
+                    sendRemoteInput({
+                      kind: "mouse_wheel",
+                      delta: e.deltaY < 0 ? 120 : -120,
+                    });
+                  }}
                 />
               ) : (
                 <div className="text-slate-500 text-sm flex flex-col items-center gap-2">

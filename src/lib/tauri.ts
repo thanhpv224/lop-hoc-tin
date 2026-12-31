@@ -241,6 +241,39 @@ export async function loadAppConfig(): Promise<AppConfig> {
   return invoke<AppConfig>("load_config");
 }
 
+export interface KnownMachine {
+  machine_name: string;
+  student_name: string;
+  ip: string;
+  mac_address: string;
+  last_seen: string;
+}
+
+export async function listKnownMachines(): Promise<KnownMachine[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<KnownMachine[]>("list_known_machines");
+}
+
+export async function saveKnownMachine(params: {
+  machineName: string;
+  macAddress: string;
+  studentName: string;
+  ip?: string;
+}): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("save_known_machine", params);
+}
+
+export async function deleteKnownMachine(machineName: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("delete_known_machine", { machineName });
+}
+
+export async function wakeMachines(macs: string[]): Promise<number> {
+  if (!isTauriRuntime()) return macs.length;
+  return invoke<number>("wake_machines", { macs });
+}
+
 export async function openLanFirewall(port: number): Promise<void> {
   if (!isTauriRuntime()) return;
   await invoke("open_lan_firewall", { port });

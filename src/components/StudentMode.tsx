@@ -10,6 +10,7 @@ import {
   type GamePayload,
 } from "./StudentActivityOverlay";
 import {
+  checkAndInstallOnlineUpdate,
   hideToTray,
   listenEvent,
   startStudentAgent,
@@ -163,6 +164,23 @@ export const StudentMode: React.FC<StudentModeProps> = ({
       cleanups.push(
         await listenEvent("student-game-stop", () => {
           setActiveGame(null);
+        })
+      );
+      cleanups.push(
+        await listenEvent("student-online-update", async () => {
+          try {
+            await studentSendEvent("update_status", {
+              message: "Đang kiểm tra bản mới trên GitHub...",
+            });
+            const res = await checkAndInstallOnlineUpdate((msg) => {
+              void studentSendEvent("update_status", { message: msg });
+            });
+            await studentSendEvent("update_status", { message: res.message });
+          } catch (err) {
+            await studentSendEvent("update_status", {
+              message: `Lỗi cập nhật: ${String(err)}`,
+            });
+          }
         })
       );
     })();
@@ -435,7 +453,9 @@ export const StudentMode: React.FC<StudentModeProps> = ({
               ? "Đang dò máy giáo viên trong LAN..."
               : "Chưa kết nối"}
           </span>
-          <span>© 2026 thanhpv</span>
+          <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+            ✓ Tự chạy cùng Windows
+          </span>
         </div>
       </div>
 

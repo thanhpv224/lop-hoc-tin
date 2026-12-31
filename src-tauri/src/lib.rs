@@ -21,7 +21,10 @@ use license::{activate_license_key, check_license_status, LicenseStatus};
 use office::{export_docx, export_pptx, DocParagraph, SlideData};
 use protocol::DEFAULT_TCP_PORT;
 use serde::Serialize;
-use server::{StudentInfo, TeacherServer};
+use server::{
+    load_known_machines, remove_known_machine, upsert_known_machine, KnownMachine, StudentInfo,
+    TeacherServer,
+};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::Path;
@@ -61,7 +64,7 @@ fn get_system_info(state: State<'_, AppState>) -> SystemInfo {
 
     SystemInfo {
         app_name: "Lớp Học Tin".to_string(),
-        version: "2.2.3".to_string(),
+        version: "2.2.4".to_string(),
         author: "Phạm Văn Thành (thanhpv)".to_string(),
         local_ip,
         hostname,
@@ -278,6 +281,54 @@ fn wake_machine(mac: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn wake_machines(macs: Vec<String>) -> Result<usize, String> {
+    let mut ok = 0usize;
+    for mac in macs {
+        if control::send_wol(&mac).is_ok() {
+            ok += 1;
+        }
+    }
+    Ok(ok)
+}
+
+#[tauri::command]
+fn list_known_machines() -> Vec<KnownMachine> {
+    load_known_machines()
+}
+
+#[tauri::command]
+fn save_known_machine(
+    machine_name: String,
+    mac_address: String,
+    student_name: String,
+    ip: Option<String>,
+) -> Result<(), String> {
+    // Validate MAC format first
+    let parts: Vec<&str> = mac_address
+        .trim()
+        .split(|c| c == ':' || c == '-' || c == ' ')
+        .filter(|s| !s.is_empty())
+        .collect();
+    if parts.len() != 6 || parts.iter().any(|p| u8::from_str_radix(p, 16).is_err()) {
+        return Err("Địa chỉ MAC không hợp lệ (định dạng chuẩn: AA:BB:CC:DD:EE:FF)".to_string());
+    }
+    let normalized = parts.join(":").to_uppercase();
+    upsert_known_machine(KnownMachine {
+        machine_name: machine_name.trim().to_string(),
+        student_name: student_name.trim().to_string(),
+        ip: ip.unwrap_or_default(),
+        mac_address: normalized,
+        last_seen: chrono::Local::now().format("%d/%m %H:%M").to_string(),
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn delete_known_machine(machine_name: String) {
+    remove_known_machine(&machine_name);
+}
+
+#[tauri::command]
 async fn capture_self_preview() -> Result<String, String> {
     let jpg = tokio::task::spawn_blocking(|| screen::capture_jpeg(640, 65))
         .await
@@ -415,9 +466,10 @@ pub fn run() {
             }
             let _ = builder.build(app)?;
 
-            // If already configured as Student mode, start quietly in System Tray!
+            // If already configured as Student mode, ensure dual-layer auto-start is active & hide to System Tray!
             let cfg = load_app_config();
             if cfg.setup_done && cfg.role == "student" {
+                let _ = control::install_student_autostart();
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.hide();
                 }
@@ -457,6 +509,10 @@ pub fn run() {
             open_lan_firewall,
             set_student_autostart,
             wake_machine,
+            wake_machines,
+            list_known_machines,
+            save_known_machine,
+            delete_known_machine,
             capture_self_preview,
             start_student_agent,
             stop_student_agent,

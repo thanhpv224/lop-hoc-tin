@@ -159,17 +159,18 @@ pub fn power_action(restart: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// Sends a Wake-on-LAN magic packet for a colon/hyphen-separated MAC address.
+/// Sends a Wake-on-LAN magic packet across ALL local IPv4 adapters (ports 9 and 7, global + subnet broadcast).
 pub fn send_wol(mac: &str) -> Result<(), String> {
     let hex_parts: Vec<u8> = mac
-        .split(|c| c == ':' || c == '-')
+        .trim()
+        .split(|c| c == ':' || c == '-' || c == ' ')
         .filter(|s| !s.is_empty())
         .map(|s| u8::from_str_radix(s, 16))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|_| format!("Địa chỉ MAC không hợp lệ: {mac}"))?;
 
     if hex_parts.len() != 6 {
-        return Err(format!("Địa chỉ MAC phải gồm 6 byte: {mac}"));
+        return Err(format!("Địa chỉ MAC phải gồm 6 cặp hex (VD: AA:BB:CC:DD:EE:FF): {mac}"));
     }
 
     let mut magic = Vec::with_capacity(102);
@@ -178,11 +179,54 @@ pub fn send_wol(mac: &str) -> Result<(), String> {
         magic.extend_from_slice(&hex_parts);
     }
 
-    let sock = UdpSocket::bind("0.0.0.0:0").map_err(|e| e.to_string())?;
-    sock.set_broadcast(true).map_err(|e| e.to_string())?;
-    sock.send_to(&magic, "255.255.255.255:9")
-        .map_err(|e| e.to_string())?;
+    // Send on default socket + every local IPv4 interface for multi-NIC Windows labs
+    if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
+        let _ = sock.set_broadcast(true);
+        let _ = sock.send_to(&magic, "255.255.255.255:9");
+        let _ = sock.send_to(&magic, "255.255.255.255:7");
+    }
+
+    if let Ok(ifaces) = local_ip_address::list_afinet_netifas() {
+        for (_name, ip) in ifaces {
+            if let std::net::IpAddr::V4(v4) = ip {
+                if v4.is_loopback() || v4.is_link_local() {
+                    continue;
+                }
+                let o = v4.octets();
+                if let Ok(sock) = UdpSocket::bind((v4, 0)) {
+                    let _ = sock.set_broadcast(true);
+                    let subnet_bcast = std::net::Ipv4Addr::new(o[0], o[1], o[2], 255);
+                    let _ = sock.send_to(&magic, (subnet_bcast, 9));
+                    let _ = sock.send_to(&magic, (subnet_bcast, 7));
+                    let _ = sock.send_to(&magic, (std::net::Ipv4Addr::BROADCAST, 9));
+                }
+            }
+        }
+    }
     Ok(())
+}
+
+/// Detects the primary active network adapter's MAC address on Windows (e.g. "AA:BB:CC:DD:EE:FF").
+pub fn get_primary_mac_address() -> String {
+    #[cfg(windows)]
+    {
+        if let Ok(out) = Command::new("getmac").args(["/fo", "csv", "/nh"]).output() {
+            if let Ok(text) = String::from_utf8(out.stdout) {
+                for line in text.lines() {
+                    // Format: "AA-BB-CC-DD-EE-FF","\Device\Tcpip_{...}"
+                    if line.contains("Tcpip") {
+                        if let Some(first) = line.split(',').next() {
+                            let cleaned = first.trim().trim_matches('"').replace('-', ":").to_uppercase();
+                            if cleaned.len() == 17 && cleaned != "00:00:00:00:00:00" {
+                                return cleaned;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    String::new()
 }
 
 /// Opens Windows Firewall inbound rules for Lớp Học Tin LAN ports (TCP 5600 & UDP 5601).
@@ -239,15 +283,34 @@ pub fn open_lan_firewall(tcp_port: u16, udp_port: u16) -> Result<(), String> {
     Ok(())
 }
 
-/// Registers a native Windows Task Scheduler job for Student mode:
-/// - Starts automatically when Windows logs in (LogonTrigger)
-/// - Watchdog checks every 1 minute (TimeTrigger + Repetition PT1M) with MultipleInstancesPolicy=IgnoreNew
-///   so if a student kills the app via Task Manager, Windows automatically relaunches it!
+/// Registers DUAL-LAYER Windows Auto-Start for Student mode:
+/// 1) HKCU\Software\Microsoft\Windows\CurrentVersion\Run (ALWAYS succeeds even without Admin!)
+/// 2) Windows Task Scheduler "LopHocTin_HocSinh" (LogonTrigger + 1-min Watchdog if killed via Task Manager)
 pub fn install_student_autostart() -> Result<(), String> {
     #[cfg(windows)]
     {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let exe_str = exe.to_string_lossy().replace('&', "&amp;");
+        let exe_path = exe.to_string_lossy().to_string();
+
+        // Layer 1: HKCU Run Registry (guaranteed to work for Standard Users without Admin)
+        let reg_ok = Command::new("reg")
+            .args([
+                "add",
+                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+                "/v",
+                "LopHocTin_HocSinh",
+                "/t",
+                "REG_SZ",
+                "/d",
+                &format!("\"{exe_path}\""),
+                "/f",
+            ])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+
+        // Layer 2: Windows Task Scheduler (Logon + 1-min Watchdog against Task Manager End Task)
+        let exe_xml = exe_path.replace('&', "&amp;");
         let xml = format!(
             r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -280,46 +343,212 @@ pub fn install_student_autostart() -> Result<(), String> {
   </Settings>
   <Actions Context="Author">
     <Exec>
-      <Command>{exe_str}</Command>
+      <Command>{exe_xml}</Command>
     </Exec>
   </Actions>
 </Task>"#
         );
 
         let xml_path = std::env::temp_dir().join("LopHocTin_AutoStart.xml");
-        // Write UTF-16 LE with BOM as required by schtasks /XML
         let mut utf16_bytes = vec![0xFFu8, 0xFEu8];
         for unit in xml.encode_utf16() {
             utf16_bytes.extend_from_slice(&unit.to_le_bytes());
         }
-        std::fs::write(&xml_path, utf16_bytes).map_err(|e| e.to_string())?;
+        let task_ok = if std::fs::write(&xml_path, utf16_bytes).is_ok() {
+            let ok = Command::new("schtasks")
+                .args([
+                    "/Create",
+                    "/TN",
+                    "LopHocTin_HocSinh",
+                    "/XML",
+                    &xml_path.to_string_lossy(),
+                    "/F",
+                ])
+                .output()
+                .map(|o| o.status.success())
+                .unwrap_or(false);
+            let _ = std::fs::remove_file(&xml_path);
+            ok
+        } else {
+            false
+        };
 
-        let out = Command::new("schtasks")
-            .args([
-                "/Create",
-                "/TN",
-                "LopHocTin_HocSinh",
-                "/XML",
-                &xml_path.to_string_lossy(),
-                "/F",
-            ])
-            .output()
-            .map_err(|e| e.to_string())?;
-
-        let _ = std::fs::remove_file(&xml_path);
-        if !out.status.success() {
-            return Err("Không thể đăng ký tự khởi động cùng Windows (thử chạy quyền Administrator).".to_string());
+        if !reg_ok && !task_ok {
+            return Err("Không thể đăng ký tự khởi động cùng Windows.".to_string());
         }
     }
     Ok(())
 }
 
-/// Removes the Student auto-start/watchdog task when switching back to Teacher mode.
+/// Removes BOTH HKCU Run Registry and Task Scheduler entry when switching back to Teacher mode.
 pub fn remove_student_autostart() {
     #[cfg(windows)]
     {
+        let _ = Command::new("reg")
+            .args([
+                "delete",
+                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+                "/v",
+                "LopHocTin_HocSinh",
+                "/f",
+            ])
+            .output();
         let _ = Command::new("schtasks")
             .args(["/Delete", "/TN", "LopHocTin_HocSinh", "/F"])
             .output();
     }
+}
+
+/// Injects remote mouse or keyboard events on the Student PC using Windows SendInput.
+/// Coordinates x, y are normalized in [0.0, 1.0] so they work accurately on any resolution/DPI.
+pub fn inject_remote_input(payload: &serde_json::Value) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+            SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT,
+            KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN,
+            MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE,
+            MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_WHEEL, MOUSEINPUT,
+        };
+
+        let kind = payload.get("kind").and_then(|v| v.as_str()).unwrap_or("");
+        let send_one = |input: INPUT| unsafe {
+            SendInput(1, &input, std::mem::size_of::<INPUT>() as i32);
+        };
+
+        match kind {
+            "mouse_move" | "mouse_down" | "mouse_up" => {
+                let x = payload.get("x").and_then(|v| v.as_f64()).unwrap_or(0.0).clamp(0.0, 1.0);
+                let y = payload.get("y").and_then(|v| v.as_f64()).unwrap_or(0.0).clamp(0.0, 1.0);
+                let dx = (x * 65535.0).round() as i32;
+                let dy = (y * 65535.0).round() as i32;
+                let btn = payload.get("button").and_then(|v| v.as_u64()).unwrap_or(0);
+
+                let mut flags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE;
+                if kind == "mouse_down" {
+                    flags |= match btn {
+                        2 => MOUSEEVENTF_RIGHTDOWN,
+                        1 => MOUSEEVENTF_MIDDLEDOWN,
+                        _ => MOUSEEVENTF_LEFTDOWN,
+                    };
+                } else if kind == "mouse_up" {
+                    flags |= match btn {
+                        2 => MOUSEEVENTF_RIGHTUP,
+                        1 => MOUSEEVENTF_MIDDLEUP,
+                        _ => MOUSEEVENTF_LEFTUP,
+                    };
+                }
+
+                send_one(INPUT {
+                    r#type: INPUT_MOUSE,
+                    Anonymous: INPUT_0 {
+                        mi: MOUSEINPUT {
+                            dx,
+                            dy,
+                            mouseData: 0,
+                            dwFlags: flags,
+                            time: 0,
+                            dwExtraInfo: 0,
+                        },
+                    },
+                });
+            }
+            "mouse_wheel" => {
+                let delta = payload.get("delta").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+                send_one(INPUT {
+                    r#type: INPUT_MOUSE,
+                    Anonymous: INPUT_0 {
+                        mi: MOUSEINPUT {
+                            dx: 0,
+                            dy: 0,
+                            mouseData: delta as u32,
+                            dwFlags: MOUSEEVENTF_WHEEL,
+                            time: 0,
+                            dwExtraInfo: 0,
+                        },
+                    },
+                });
+            }
+            "key_down" | "key_up" => {
+                let up_flag = if kind == "key_up" { KEYEVENTF_KEYUP } else { 0 };
+                // Prefer Unicode injection for printable characters (supports Vietnamese!)
+                if let Some(text) = payload.get("text").and_then(|v| v.as_str()) {
+                    if kind == "key_down" {
+                        for code_unit in text.encode_utf16() {
+                            send_one(INPUT {
+                                r#type: INPUT_KEYBOARD,
+                                Anonymous: INPUT_0 {
+                                    ki: KEYBDINPUT {
+                                        wVk: 0,
+                                        wScan: code_unit,
+                                        dwFlags: KEYEVENTF_UNICODE,
+                                        time: 0,
+                                        dwExtraInfo: 0,
+                                    },
+                                },
+                            });
+                            send_one(INPUT {
+                                r#type: INPUT_KEYBOARD,
+                                Anonymous: INPUT_0 {
+                                    ki: KEYBDINPUT {
+                                        wVk: 0,
+                                        wScan: code_unit,
+                                        dwFlags: KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
+                                        time: 0,
+                                        dwExtraInfo: 0,
+                                    },
+                                },
+                            });
+                        }
+                        return;
+                    }
+                }
+                if let Some(vk) = payload.get("vk").and_then(|v| v.as_u64()) {
+                    send_one(INPUT {
+                        r#type: INPUT_KEYBOARD,
+                        Anonymous: INPUT_0 {
+                            ki: KEYBDINPUT {
+                                wVk: vk as u16,
+                                wScan: 0,
+                                dwFlags: up_flag,
+                                time: 0,
+                                dwExtraInfo: 0,
+                            },
+                        },
+                    });
+                }
+            }
+            "key_combo" => {
+                // Sends a modifier + key press cleanly (e.g. Ctrl+C, Ctrl+V, Alt+Tab)
+                if let Some(vks) = payload.get("vks").and_then(|v| v.as_array()) {
+                    let keys: Vec<u16> = vks.iter().filter_map(|x| x.as_u64().map(|n| n as u16)).collect();
+                    for &vk in &keys {
+                        send_one(INPUT {
+                            r#type: INPUT_KEYBOARD,
+                            Anonymous: INPUT_0 {
+                                ki: KEYBDINPUT { wVk: vk, wScan: 0, dwFlags: 0, time: 0, dwExtraInfo: 0 },
+                            },
+                        });
+                    }
+                    for &vk in keys.iter().rev() {
+                        send_one(INPUT {
+                            r#type: INPUT_KEYBOARD,
+                            Anonymous: INPUT_0 {
+                                ki: KEYBDINPUT {
+                                    wVk: vk,
+                                    wScan: 0,
+                                    dwFlags: KEYEVENTF_KEYUP,
+                                    time: 0,
+                                    dwExtraInfo: 0,
+                                },
+                            },
+                        });
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = payload;
 }
