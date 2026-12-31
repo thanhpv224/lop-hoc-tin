@@ -30,9 +30,9 @@
     "active": true,
     "targets": ["msi", "nsis"],
     "createUpdaterArtifacts": true,
-    "publisher": "Phạm Văn Thành (thanhpv)",
-    "copyright": "Copyright (c) 2026 Phạm Văn Thành (thanhpv) - Cty CP Mía Đường Lam Sơn. All rights reserved.",
-    "shortDescription": "Phần mềm quản lý lớp học Tin học mạng LAN hiện đại",
+    "publisher": "Pham Van Thanh (thanhpv)",
+    "copyright": "Copyright (c) 2026 Pham Van Thanh (thanhpv) - Cty CP Mia Duong Lam Son. All rights reserved.",
+    "shortDescription": "Phan mem quan ly lop hoc Tin hoc mang LAN hien dai",
     "icon": [
       "icons/icon.png",
       "icons/icon.ico"

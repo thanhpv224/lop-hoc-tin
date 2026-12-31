@@ -1,8 +1,8 @@
 [package]
 name = "lop-hoc-tin"
 version = "2.1.0"
-description = "Lớp Học Tin - Phần mềm quản lý phòng máy & giảng dạy Tin học hiện đại"
-authors = ["Phạm Văn Thành (thanhpv)"]
+description = "Lop Hoc Tin - Phan mem quan ly phong may & giang day Tin hoc hien dai"
+authors = ["Pham Van Thanh (thanhpv)"]
 edition = "2021"
 
 [lib]
