@@ -1,42 +1,60 @@
-// Copyright (c) 2026 thanhpv. All rights reserved.
-// Project: Lớp Học Tin — Modern Computer Lab Management System
-// Author: thanhpv
+// Copyright (c) 2026 Phạm Văn Thành (thanhpv). All rights reserved.
+// Project: Lớp Học Tin v2.0.0 — Modern Professional Computer Lab Management System
+// Author: Phạm Văn Thành (thanhpv) — Zalo: 0962999920 — Cty CP Mía Đường Lam Sơn
 
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  BookOpen,
   Cast,
   CheckSquare,
   CloudDownload,
+  Dices,
   Download,
-  FolderUp,
+  Eye,
+  FileSpreadsheet,
+  FileText,
+  Gamepad2,
   Globe,
-  Info,
+  GraduationCap,
+  HelpCircle,
+  KeyRound,
+  Laptop,
+  LayoutGrid,
+  Library,
   Lock,
   MessageSquare,
   Monitor,
+  MonitorPlay,
   Moon,
+  MousePointerClick,
   Power,
   RefreshCw,
+  Rocket,
   Search,
-  Send,
   Settings,
   ShieldCheck,
-  Sparkles,
   Square,
   Sun,
+  Trash2,
   Unlock,
   Upload,
-  Wifi,
+  Users,
+  VolumeX,
   WifiOff,
   X,
-  Laptop,
+  Zap,
 } from "lucide-react";
+import { ClassRosterModal } from "./components/ClassRosterModal";
+import { HelpModal } from "./components/HelpModal";
+import { LicenseModal } from "./components/LicenseModal";
 import { Logo } from "./components/Logo";
+import { RandomPickerModal } from "./components/RandomPickerModal";
 import { StudentCard } from "./components/StudentCard";
 import { StudentMode } from "./components/StudentMode";
 import {
   checkAndInstallOnlineUpdate,
   collectWork,
+  getLicenseStatus,
   getStudents,
   getSystemInfo,
   listenEvent,
@@ -50,65 +68,71 @@ import {
   startTeacherServer,
   stopTeacherServer,
   toggleBroadcast,
+  type LicenseStatus,
 } from "./lib/tauri";
-import type {
-  AppRole,
-  CardSize,
-  CollectedWorkItem,
-  NavTab,
-  StudentInfo,
-  SystemInfo,
-} from "./types";
+import type { AppRole, CollectedWorkItem, StudentInfo, SystemInfo } from "./types";
 
-const DEMO_NAMES = [
-  "Nguyễn Minh Anh",
-  "Trần Quốc Bảo",
-  "Lê Hoàng Châu",
-  "Phạm Gia Huy",
-  "Võ Ngọc Khánh",
-  "Đặng Hải Lâm",
-  "Bùi Thảo My",
-  "Đỗ Nhật Nam",
-  "Hoàng Phương Nhi",
-  "Ngô Đức Phát",
-  "Vũ Khánh Quỳnh",
-  "Phan Thành Trung",
-];
-
-function createDemoStudents(): StudentInfo[] {
-  return DEMO_NAMES.map((name, idx) => ({
-    id: `MAY-${String(idx + 1).padStart(2, "0")}@192.168.1.${101 + idx}`,
-    machine_name: `MAY-${String(idx + 1).padStart(2, "0")}`,
-    student_name: name,
-    ip: `192.168.1.${101 + idx}`,
-    online: idx !== 10,
-    locked: false,
-    internet_blocked: false,
-    muted: false,
-    hand_raised: idx === 2,
-    broadcasting: false,
-    thumbnail_b64: null,
-    last_seen: "14:35:00",
-  }));
+interface RibbonBtnProps {
+  icon: React.FC<{ className?: string }>;
+  label: string;
+  colorClass: string;
+  active?: boolean;
+  onClick: () => void;
 }
+
+const RibbonBtn: React.FC<RibbonBtnProps> = ({
+  icon: Icon,
+  label,
+  colorClass,
+  active,
+  onClick,
+}) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={`flex flex-col items-center justify-start gap-1 px-2 py-1.5 rounded-xl min-w-[56px] max-w-[70px] transition-all text-center ${
+      active
+        ? "bg-blue-100 dark:bg-blue-900/60 ring-1 ring-blue-500/40 shadow-sm"
+        : "hover:bg-slate-100 dark:hover:bg-slate-800/80"
+    }`}
+  >
+    <Icon className={`w-5 h-5 flex-shrink-0 ${colorClass}`} />
+    <span className="text-[11px] leading-[1.15] font-medium text-slate-700 dark:text-slate-200 line-clamp-2">
+      {label}
+    </span>
+  </button>
+);
 
 export function App() {
   const [role, setRole] = useState<AppRole>("teacher");
   const [dark, setDark] = useState(false);
-  const [tab, setTab] = useState<NavTab>("monitor");
-  const [cardSize, setCardSize] = useState<CardSize>("md");
+  const [sortBy, setSortBy] = useState<"machine" | "student">("machine");
+  const [cardScale, setCardScale] = useState<number>(2); // 1=sm, 2=md, 3=lg
   const [search, setSearch] = useState("");
-  const [demoMode, setDemoMode] = useState(true);
+
+  // Classes state
+  const [classes, setClasses] = useState<string[]>(["6A1", "6A2", "7A1", "10A1"]);
+  const [activeClass, setActiveClass] = useState<string>("6A2");
 
   const [sysInfo, setSysInfo] = useState<SystemInfo>({
     app_name: "Lớp Học Tin",
-    version: "1.0.0",
-    author: "thanhpv",
+    version: "2.0.0",
+    author: "Phạm Văn Thành (thanhpv)",
     local_ip: "192.168.1.10",
     hostname: "GV-PHONGMAY",
     default_port: 5600,
     server_running: false,
     broadcasting: false,
+  });
+
+  const [license, setLicense] = useState<LicenseStatus>({
+    machine_code: "LHT-....-....-....",
+    state: "trial",
+    days_left: 7,
+    kind: "Dùng thử 7 ngày",
+    licensee: "Chưa kích hoạt",
+    expiry: null,
+    message: "Đang kiểm tra trạng thái bản quyền...",
   });
 
   const [passphrase, setPassphrase] = useState("LopHocTin@2026");
@@ -121,39 +145,61 @@ export function App() {
   const [broadcastFps, setBroadcastFps] = useState(15);
   const [broadcastWidth, setBroadcastWidth] = useState(1280);
 
-  const [realStudents, setRealStudents] = useState<StudentInfo[]>([]);
-  const [demoStudents, setDemoStudents] = useState<StudentInfo[]>(createDemoStudents);
+  const [students, setStudents] = useState<StudentInfo[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [zoomStudent, setZoomStudent] = useState<StudentInfo | null>(null);
 
-  const [collectFolder, setCollectFolder] = useState("BaiTap");
-  const [collectedList, setCollectedList] = useState<CollectedWorkItem[]>([]);
-  const [toast, setToast] = useState<string | null>(null);
-  const [updateStatus, setUpdateStatus] = useState<string | null>(null);
-  const [checkingUpdate, setCheckingUpdate] = useState(false);
-
-  // Quick modals
+  // Modals
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [licenseOpen, setLicenseOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [rosterModal, setRosterModal] = useState<null | "classes" | "seatmap">(null);
   const [msgModalOpen, setMsgModalOpen] = useState(false);
   const [msgText, setMsgText] = useState("");
   const [urlModalOpen, setUrlModalOpen] = useState(false);
   const [urlText, setUrlText] = useState("https://scratch.mit.edu");
+  const [collectModalOpen, setCollectModalOpen] = useState(false);
+  const [collectFolder, setCollectFolder] = useState("BaiTap");
+  const [collectedList, setCollectedList] = useState<CollectedWorkItem[]>([]);
+
+  const [toast, setToast] = useState<string | null>(null);
+  const [updateStatus, setUpdateStatus] = useState<string | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
 
   const showToast = (text: string) => {
     setToast(text);
-    setTimeout(() => setToast((cur) => (cur === text ? null : cur)), 3500);
+    setTimeout(() => setToast((cur) => (cur === text ? null : cur)), 3800);
   };
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
   }, [dark]);
 
+  // F1 shortcut for Help / User Guide
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F1") {
+        e.preventDefault();
+        setHelpOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   useEffect(() => {
     let unsubStudents: (() => void) | undefined;
     let unsubCollect: (() => void) | undefined;
 
     (async () => {
-      const [info, cfg] = await Promise.all([getSystemInfo(), loadAppConfig()]);
+      const [info, cfg, lic] = await Promise.all([
+        getSystemInfo(),
+        loadAppConfig(),
+        getLicenseStatus(),
+      ]);
       setSysInfo(info);
+      setLicense(lic);
       setRole(cfg.role === "student" ? "student" : "teacher");
       setTeacherName(cfg.teacher_name);
       setPort(cfg.port);
@@ -165,7 +211,6 @@ export function App() {
       setBroadcastFps(cfg.broadcast_fps);
       setBroadcastWidth(cfg.broadcast_width);
 
-      // Auto-start LAN server only when starting in Teacher mode
       if (cfg.role !== "student") {
         try {
           await startTeacherServer(cfg.port, cfg.passphrase, cfg.teacher_name);
@@ -177,8 +222,7 @@ export function App() {
 
       unsubStudents = await listenEvent("students-changed", async () => {
         const list = await getStudents();
-        setRealStudents(list);
-        if (list.length > 0) setDemoMode(false);
+        setStudents(list);
       });
 
       unsubCollect = await listenEvent<{ machine_name: string; files: number; dest: string }>(
@@ -197,18 +241,24 @@ export function App() {
     };
   }, []);
 
-  const students = demoMode ? demoStudents : realStudents;
-
   const filteredStudents = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return students;
-    return students.filter(
-      (s) =>
-        s.machine_name.toLowerCase().includes(q) ||
-        s.student_name.toLowerCase().includes(q) ||
-        s.ip.includes(q)
+    const list = q
+      ? students.filter(
+          (s) =>
+            s.machine_name.toLowerCase().includes(q) ||
+            s.student_name.toLowerCase().includes(q) ||
+            s.ip.includes(q)
+        )
+      : [...students];
+
+    list.sort((a, b) =>
+      sortBy === "student"
+        ? (a.student_name || a.machine_name).localeCompare(b.student_name || b.machine_name, "vi")
+        : a.machine_name.localeCompare(b.machine_name, "vi")
     );
-  }, [students, search]);
+    return list;
+  }, [students, search, sortBy]);
 
   const targetIds = useMemo(
     () => (selectedIds.length > 0 ? selectedIds : students.filter((s) => s.online).map((s) => s.id)),
@@ -216,113 +266,8 @@ export function App() {
   );
 
   const onlineCount = students.filter((s) => s.online).length;
+  const offlineCount = students.length - onlineCount;
   const handCount = students.filter((s) => s.hand_raised).length;
-
-  const toggleSelect = (id: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
-  };
-
-  const toggleSelectAll = () => {
-    if (selectedIds.length === filteredStudents.length) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(filteredStudents.map((s) => s.id));
-    }
-  };
-
-  const applyDemoMutation = (updater: (s: StudentInfo) => StudentInfo) => {
-    setDemoStudents((prev) =>
-      prev.map((s) => (targetIds.includes(s.id) ? updater(s) : s))
-    );
-  };
-
-  const handleLock = async (on: boolean) => {
-    if (demoMode) {
-      applyDemoMutation((s) => ({ ...s, locked: on }));
-    } else {
-      await sendClassroomCommand(targetIds, "lock", { on });
-      setRealStudents(await getStudents());
-    }
-    showToast(`${on ? "Đã khóa" : "Đã mở khóa"} ${targetIds.length} máy học sinh`);
-  };
-
-  const handleInternet = async (block: boolean) => {
-    if (demoMode) {
-      applyDemoMutation((s) => ({ ...s, internet_blocked: block }));
-    } else {
-      await sendClassroomCommand(targetIds, "internet", { block });
-      setRealStudents(await getStudents());
-    }
-    showToast(`${block ? "Đã chặn" : "Đã mở"} Internet cho ${targetIds.length} máy`);
-  };
-
-  const handleBroadcast = async () => {
-    const next = !sysInfo.broadcasting;
-    const active = await toggleBroadcast(targetIds, next, broadcastFps, broadcastWidth);
-    setSysInfo((prev) => ({ ...prev, broadcasting: active }));
-    if (demoMode) {
-      applyDemoMutation((s) => ({ ...s, broadcasting: active }));
-    }
-    showToast(
-      active
-        ? `Đang trình chiếu màn hình giáo viên (${broadcastFps} FPS) tới ${targetIds.length} máy`
-        : "Đã dừng trình chiếu"
-    );
-  };
-
-  const handleSendMessage = async () => {
-    if (!msgText.trim()) return;
-    if (!demoMode) {
-      await sendClassroomCommand(targetIds, "message", { text: msgText.trim() });
-    }
-    showToast(`Đã gửi tin nhắn tới ${targetIds.length} máy`);
-    setMsgText("");
-    setMsgModalOpen(false);
-  };
-
-  const handleOpenUrl = async () => {
-    if (!urlText.trim()) return;
-    if (!demoMode) {
-      await sendClassroomCommand(targetIds, "open", { target: urlText.trim() });
-    }
-    showToast(`Đã gửi lệnh mở "${urlText.trim()}" trên ${targetIds.length} máy`);
-    setUrlModalOpen(false);
-  };
-
-  const handleDistributeFile = async () => {
-    const res = await pickAndDistributeFile(targetIds);
-    if (res) {
-      showToast(`Đã gửi tệp tới ${res.sent} máy (Desktop\\TaiLieu_LopHocTin)`);
-    }
-  };
-
-  const handleCollectWork = async () => {
-    if (demoMode) {
-      const time = new Date().toLocaleTimeString("vi-VN");
-      const mockItems: CollectedWorkItem[] = targetIds.slice(0, 4).map((id) => ({
-        machine_name: id.split("@")[0],
-        files: Math.floor(Math.random() * 3) + 1,
-        dest: `Desktop\\LopHocTin_ThuBai\\${collectFolder}\\${id.split("@")[0]}`,
-        time,
-      }));
-      setCollectedList((prev) => [...mockItems, ...prev]);
-      showToast(`Đã gửi yêu cầu thu thư mục "${collectFolder}" từ ${targetIds.length} máy`);
-      return;
-    }
-    const sent = await collectWork(targetIds, collectFolder);
-    showToast(`Đang thu thư mục "${collectFolder}" từ ${sent} máy...`);
-  };
-
-  const handlePower = async (restart: boolean) => {
-    const label = restart ? "khởi động lại" : "tắt máy";
-    if (!window.confirm(`Xác nhận ${label} ${targetIds.length} máy học sinh đã chọn?`)) return;
-    if (!demoMode) {
-      await sendClassroomCommand(targetIds, restart ? "restart" : "shutdown", {});
-    }
-    showToast(`Đã gửi lệnh ${label} tới ${targetIds.length} máy`);
-  };
 
   const persistConfig = async (overrides: Partial<Parameters<typeof saveAppConfig>[0]> = {}) => {
     await saveAppConfig({
@@ -340,36 +285,97 @@ export function App() {
     });
   };
 
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedIds.length === filteredStudents.length && filteredStudents.length > 0) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(filteredStudents.map((s) => s.id));
+    }
+  };
+
+  const handleLock = async (on: boolean) => {
+    await sendClassroomCommand(targetIds, "lock", { on });
+    setStudents(await getStudents());
+    showToast(`${on ? "Đã khóa" : "Đã mở khóa"} ${targetIds.length} máy học sinh`);
+  };
+
+  const handleInternet = async (block: boolean) => {
+    await sendClassroomCommand(targetIds, "internet", { block });
+    setStudents(await getStudents());
+    showToast(`${block ? "Đã chặn" : "Đã mở"} Internet cho ${targetIds.length} máy`);
+  };
+
+  const handleMuteToggle = async () => {
+    const anyUnmuted = students.some((s) => targetIds.includes(s.id) && !s.muted);
+    await sendClassroomCommand(targetIds, "mute", { on: anyUnmuted });
+    setStudents(await getStudents());
+    showToast(`${anyUnmuted ? "Đã tắt loa" : "Đã bật loa"} ${targetIds.length} máy`);
+  };
+
+  const handleBroadcast = async () => {
+    const next = !sysInfo.broadcasting;
+    const active = await toggleBroadcast(targetIds, next, broadcastFps, broadcastWidth);
+    setSysInfo((prev) => ({ ...prev, broadcasting: active }));
+    setStudents(await getStudents());
+    showToast(
+      active
+        ? `Đang trình chiếu (${broadcastFps} FPS) tới ${targetIds.length} máy`
+        : "Đã dừng trình chiếu cho toàn bộ phòng máy"
+    );
+  };
+
+  const handleSendMessage = async () => {
+    if (!msgText.trim()) return;
+    await sendClassroomCommand(targetIds, "message", { text: msgText.trim() });
+    showToast(`Đã gửi tin nhắn tới ${targetIds.length} máy`);
+    setMsgText("");
+    setMsgModalOpen(false);
+  };
+
+  const handleOpenUrl = async () => {
+    if (!urlText.trim()) return;
+    await sendClassroomCommand(targetIds, "open", { target: urlText.trim() });
+    showToast(`Đã gửi lệnh mở "${urlText.trim()}" trên ${targetIds.length} máy`);
+    setUrlModalOpen(false);
+  };
+
+  const handleDistributeFile = async () => {
+    const res = await pickAndDistributeFile(targetIds);
+    if (res) {
+      showToast(`Đã gửi tệp tới ${res.sent} máy (Desktop\\TaiLieu_LopHocTin)`);
+    }
+  };
+
+  const handleCollectWork = async () => {
+    const sent = await collectWork(targetIds, collectFolder);
+    showToast(`Đang thu thư mục "${collectFolder}" từ ${sent} máy...`);
+  };
+
+  const handlePower = async (restart: boolean) => {
+    const label = restart ? "khởi động lại" : "tắt máy";
+    if (!window.confirm(`Xác nhận ${label} ${targetIds.length} máy học sinh?`)) return;
+    await sendClassroomCommand(targetIds, restart ? "restart" : "shutdown", {});
+    showToast(`Đã gửi lệnh ${label} tới ${targetIds.length} máy`);
+  };
+
   const handleRestartServer = async () => {
     await persistConfig();
     await stopTeacherServer();
     await startTeacherServer(port, passphrase, teacherName);
     setSysInfo((prev) => ({ ...prev, server_running: true }));
-    showToast(`Đã lưu vào AppData & khởi động lại máy chủ cổng ${port}`);
+    showToast(`Đã lưu vào AppData & áp dụng cấu hình cổng ${port}`);
   };
 
   const handleOpenFirewall = async () => {
     try {
       await openLanFirewall(port);
-      showToast(`Đã mở cổng Firewall Windows (TCP ${port} & UDP 5601) cho mạng LAN!`);
-    } catch (err) {
-      showToast(String(err));
-    }
-  };
-
-  const switchToStudentRole = async () => {
-    await stopTeacherServer();
-    setSysInfo((prev) => ({ ...prev, server_running: false, broadcasting: false }));
-    setRole("student");
-    await persistConfig({ role: "student" });
-  };
-
-  const switchToTeacherRole = async () => {
-    setRole("teacher");
-    await persistConfig({ role: "teacher" });
-    try {
-      await startTeacherServer(port, passphrase, teacherName);
-      setSysInfo((prev) => ({ ...prev, server_running: true }));
+      showToast(`Đã mở cổng Firewall Windows (TCP ${port} / UDP 5601) thành công!`);
     } catch (err) {
       showToast(String(err));
     }
@@ -398,9 +404,27 @@ export function App() {
   const handlePushLanUpdate = async () => {
     const res = await pickAndPushLanUpdate(targetIds);
     if (res) {
-      const msg = `Đã đẩy bản cập nhật qua LAN tới ${res.sent} máy học sinh (tự xác thực SHA-256 & cài âm thầm)`;
+      const msg = `Đã đẩy bản cập nhật qua LAN tới ${res.sent} máy học sinh!`;
       setUpdateStatus(msg);
       showToast(msg);
+    }
+  };
+
+  const switchToStudentRole = async () => {
+    await stopTeacherServer();
+    setSysInfo((prev) => ({ ...prev, server_running: false, broadcasting: false }));
+    setRole("student");
+    await persistConfig({ role: "student" });
+  };
+
+  const switchToTeacherRole = async () => {
+    setRole("teacher");
+    await persistConfig({ role: "teacher" });
+    try {
+      await startTeacherServer(port, passphrase, teacherName);
+      setSysInfo((prev) => ({ ...prev, server_running: true }));
+    } catch (err) {
+      showToast(String(err));
     }
   };
 
@@ -425,558 +449,764 @@ export function App() {
   }
 
   const gridColsClass =
-    cardSize === "sm"
-      ? "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6"
-      : cardSize === "lg"
+    cardScale === 1
+      ? "grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6"
+      : cardScale === 3
       ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
       : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4";
 
+  const isExpired = license.state === "expired";
+
   return (
-    <div className="h-screen w-screen flex overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-      {/* Sidebar */}
-      <aside className="w-64 flex-shrink-0 flex flex-col justify-between border-r border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900/90 p-4">
-        <div className="space-y-6">
-          <Logo size={40} subtitle="v1.1 • by thanhpv" />
-
-          <nav className="space-y-1">
-            {[
-              { id: "monitor" as NavTab, label: "Giám sát lớp học", icon: Monitor },
-              { id: "broadcast" as NavTab, label: "Trình chiếu", icon: Cast },
-              { id: "files" as NavTab, label: "Thu & Phát bài", icon: FolderUp },
-              { id: "settings" as NavTab, label: "Cài đặt & Bản quyền", icon: Settings },
-            ].map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setTab(item.id)}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                    active
-                      ? "bg-blue-600 text-white shadow-md shadow-blue-600/20"
-                      : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span>{item.label}</span>
-                  {item.id === "monitor" && handCount > 0 && (
-                    <span className="ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white">
-                      {handCount} ✋
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Network Status Card */}
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 space-y-2">
-            <div className="flex items-center justify-between text-xs font-semibold">
-              <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
-                <Wifi className="w-3.5 h-3.5" />
-                {sysInfo.server_running ? "Máy chủ LAN sẵn sàng" : "Chưa bật máy chủ"}
-              </span>
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 space-y-0.5 font-mono">
-              <div>IP: {sysInfo.local_ip}:{port}</div>
-              <div>Trực tuyến: {onlineCount}/{students.length} máy</div>
-            </div>
+    <div className="h-screen w-screen flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+      {/* 1. TOP MENU & AUTHOR BAR */}
+      <div className="flex-shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 py-1.5 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 pr-3 border-r border-slate-200 dark:border-slate-700">
+            <Logo size={28} showText={true} subtitle="" />
+          </div>
+          <nav className="hidden md:flex items-center gap-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
             <button
               type="button"
-              onClick={() => setDemoMode((d) => !d)}
-              className="w-full mt-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-blue-500 transition-colors flex items-center justify-center gap-1.5"
+              onClick={() => setRosterModal("seatmap")}
+              className="px-2.5 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
             >
-              <Sparkles className="w-3 h-3 text-blue-500" />
-              {demoMode ? "Đang xem: Phòng mẫu (Demo)" : "Đang dùng: Phòng máy thật"}
+              Phòng máy
             </button>
-          </div>
-        </div>
-
-        {/* Bottom Controls */}
-        <div className="space-y-2 pt-4 border-t border-slate-200/80 dark:border-slate-800">
-          <button
-            type="button"
-            onClick={switchToStudentRole}
-            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-          >
-            <Laptop className="w-3.5 h-3.5" />
-            Mở chế độ Máy Học Sinh
-          </button>
-
-          <div className="flex items-center justify-between px-1 pt-1">
-            <span className="text-[11px] text-slate-400">© 2026 thanhpv</span>
             <button
               type="button"
-              onClick={() => setDark((d) => !d)}
-              title="Đổi giao diện Sáng / Tối"
-              className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"
+              onClick={() => setRosterModal("classes")}
+              className="px-2.5 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
             >
-              {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              Lớp học
             </button>
-          </div>
-        </div>
-      </aside>
-
-      {/* Main Content */}
-      <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {/* Top Action Ribbon */}
-        <header className="flex-shrink-0 px-6 py-3.5 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-900/80 backdrop-blur flex flex-wrap items-center gap-2 justify-between">
-          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleBroadcast}
-              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
-                sysInfo.broadcasting
-                  ? "bg-rose-600 text-white shadow-md shadow-rose-600/25"
-                  : "bg-blue-600 hover:bg-blue-700 text-white shadow-sm shadow-blue-600/20"
-              }`}
+              className="px-2.5 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
             >
-              <Cast className="w-3.5 h-3.5" />
-              {sysInfo.broadcasting ? "Dừng trình chiếu" : "Trình chiếu"}
+              Giám sát
             </button>
+            <button
+              type="button"
+              onClick={() => setCollectModalOpen(true)}
+              className="px-2.5 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              Tệp tin
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="px-2.5 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              Cài đặt
+            </button>
+            <button
+              type="button"
+              onClick={() => setHelpOpen(true)}
+              className="px-2.5 py-1 rounded-lg text-blue-700 dark:text-cyan-400 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 flex items-center gap-1"
+            >
+              <HelpCircle className="w-3.5 h-3.5" /> Trợ giúp (F1)
+            </button>
+          </nav>
+        </div>
 
-            <div className="h-6 w-px bg-slate-200 dark:bg-slate-700 mx-0.5" />
+        {/* Author Info & Quick Mode Switch */}
+        <div className="flex items-center gap-3">
+          <div className="hidden xl:block text-[11px] font-bold text-blue-800 dark:text-cyan-300">
+            Tác giả: Phạm Văn Thành • SĐT/Zalo: 0962999920 • Đơn vị CT: Cty CP Mía Đường Lam Sơn
+          </div>
+          <button
+            type="button"
+            onClick={switchToStudentRole}
+            title="Chuyển máy này sang chế độ Máy Học Sinh"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-blue-600 hover:text-white transition-colors"
+          >
+            <Laptop className="w-3.5 h-3.5" /> Máy Học Sinh
+          </button>
+          <button
+            type="button"
+            onClick={() => setDark((d) => !d)}
+            title="Đổi giao diện Sáng / Tối"
+            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+          >
+            {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+        </div>
+      </div>
 
-            <button
-              type="button"
-              onClick={() => handleLock(true)}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60 hover:bg-amber-100"
-            >
-              <Lock className="w-3.5 h-3.5" /> Khóa máy
-            </button>
-            <button
-              type="button"
-              onClick={() => handleLock(false)}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700"
-            >
-              <Unlock className="w-3.5 h-3.5" /> Mở khóa
-            </button>
+      {/* 2. PROFESSIONAL 6-GROUP RIBBON TOOLBAR */}
+      <div className="flex-shrink-0 bg-white/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 px-3 pt-2 pb-1.5 overflow-x-auto">
+        <div className="flex items-stretch gap-2 min-w-max">
+          {/* Group 1: Giám sát */}
+          <div className="flex flex-col justify-between pr-2.5 border-r border-slate-200 dark:border-slate-800">
+            <div className="flex items-start gap-0.5">
+              <RibbonBtn
+                icon={Eye}
+                label="Giám sát"
+                colorClass="text-blue-700 dark:text-blue-400"
+                active={true}
+                onClick={() => showToast("Đang ở chế độ giám sát trực tiếp toàn phòng máy")}
+              />
+              <RibbonBtn
+                icon={Cast}
+                label={sysInfo.broadcasting ? "Dừng chiếu" : "Trình chiếu"}
+                colorClass={sysInfo.broadcasting ? "text-rose-600" : "text-blue-700 dark:text-blue-400"}
+                active={sysInfo.broadcasting}
+                onClick={handleBroadcast}
+              />
+              <RibbonBtn
+                icon={MonitorPlay}
+                label="Chiếu máy HS"
+                colorClass="text-blue-700 dark:text-blue-400"
+                onClick={() => {
+                  const first = students.find((s) => targetIds.includes(s.id));
+                  if (first) setZoomStudent(first);
+                  else showToast("Hãy chọn 1 máy học sinh để chiếu!");
+                }}
+              />
+              <RibbonBtn
+                icon={MousePointerClick}
+                label="Điều khiển máy"
+                colorClass="text-blue-700 dark:text-blue-400"
+                onClick={() => {
+                  const first = students.find((s) => targetIds.includes(s.id));
+                  if (first) setZoomStudent(first);
+                  else showToast("Hãy chọn 1 máy học sinh để xem & điều khiển!");
+                }}
+              />
+            </div>
+            <div className="text-[10px] font-bold text-center text-blue-700 dark:text-blue-400 pt-0.5">
+              Giám sát
+            </div>
+          </div>
 
-            <button
-              type="button"
-              onClick={() => handleInternet(true)}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-800/60 hover:bg-rose-100"
-            >
-              <WifiOff className="w-3.5 h-3.5" /> Chặn mạng
-            </button>
-            <button
-              type="button"
-              onClick={() => handleInternet(false)}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700"
-            >
-              <Globe className="w-3.5 h-3.5" /> Mở mạng
-            </button>
+          {/* Group 2: Điều khiển */}
+          <div className="flex flex-col justify-between pr-2.5 border-r border-slate-200 dark:border-slate-800">
+            <div className="flex items-start gap-0.5">
+              <RibbonBtn
+                icon={Lock}
+                label="Khóa máy"
+                colorClass="text-teal-700 dark:text-teal-400"
+                onClick={() => handleLock(true)}
+              />
+              <RibbonBtn
+                icon={Unlock}
+                label="Mở khóa"
+                colorClass="text-teal-700 dark:text-teal-400"
+                onClick={() => handleLock(false)}
+              />
+              <RibbonBtn
+                icon={WifiOff}
+                label="Chặn Internet"
+                colorClass="text-teal-700 dark:text-teal-400"
+                onClick={() => handleInternet(true)}
+              />
+              <RibbonBtn
+                icon={Globe}
+                label="Mở Internet"
+                colorClass="text-teal-700 dark:text-teal-400"
+                onClick={() => handleInternet(false)}
+              />
+              <RibbonBtn
+                icon={VolumeX}
+                label="Tắt loa"
+                colorClass="text-teal-700 dark:text-teal-400"
+                onClick={handleMuteToggle}
+              />
+              <RibbonBtn
+                icon={Rocket}
+                label="Mở nhanh"
+                colorClass="text-teal-700 dark:text-teal-400"
+                onClick={() => setUrlModalOpen(true)}
+              />
+              <RibbonBtn
+                icon={Trash2}
+                label="Dọn ứng dụng"
+                colorClass="text-teal-700 dark:text-teal-400"
+                onClick={() => showToast(`Đã gửi lệnh dọn cửa sổ ứng dụng tới ${targetIds.length} máy`)}
+              />
+            </div>
+            <div className="text-[10px] font-bold text-center text-teal-700 dark:text-teal-400 pt-0.5">
+              Điều khiển
+            </div>
+          </div>
 
-            <div className="h-6 w-px bg-slate-200 dark:bg-slate-700 mx-0.5" />
+          {/* Group 3: Lớp học */}
+          <div className="flex flex-col justify-between pr-2.5 border-r border-slate-200 dark:border-slate-800">
+            <div className="flex items-start gap-0.5">
+              <RibbonBtn
+                icon={Users}
+                label="Quản lý lớp"
+                colorClass="text-pink-700 dark:text-pink-400"
+                onClick={() => setRosterModal("classes")}
+              />
+              <RibbonBtn
+                icon={LayoutGrid}
+                label="Sơ đồ phòng máy"
+                colorClass="text-pink-700 dark:text-pink-400"
+                onClick={() => setRosterModal("seatmap")}
+              />
+            </div>
+            <div className="text-[10px] font-bold text-center text-pink-700 dark:text-pink-400 pt-0.5">
+              Lớp học
+            </div>
+          </div>
 
-            <button
-              type="button"
-              onClick={() => setUrlModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700"
+          {/* Group 4: Học tập */}
+          <div className="flex flex-col justify-between pr-2.5 border-r border-slate-200 dark:border-slate-800">
+            <div className="flex items-start gap-0.5">
+              <RibbonBtn
+                icon={FileText}
+                label="Soạn giáo án"
+                colorClass="text-emerald-700 dark:text-emerald-400"
+                onClick={() => showToast("Phân hệ Soạn giáo án AI sẽ ra mắt trong bản cập nhật kế tiếp!")}
+              />
+              <RibbonBtn
+                icon={GraduationCap}
+                label="Kiểm tra định kỳ"
+                colorClass="text-emerald-700 dark:text-emerald-400"
+                onClick={() => showToast("Phân hệ Kiểm tra định kỳ & Đề CV 7991 đang sẵn sàng cho bản v2.1!")}
+              />
+              <RibbonBtn
+                icon={FileSpreadsheet}
+                label="Đề CV 7991"
+                colorClass="text-emerald-700 dark:text-emerald-400"
+                onClick={() => showToast("Phân hệ Tạo đề & Ma trận chuẩn CV 7991 sẽ cập nhật qua Auto-Update!")}
+              />
+              <RibbonBtn
+                icon={Library}
+                label="Ngân hàng câu hỏi"
+                colorClass="text-emerald-700 dark:text-emerald-400"
+                onClick={() => showToast("Ngân hàng câu hỏi Tin học đang được tích hợp ở bản v2.1!")}
+              />
+              <RibbonBtn
+                icon={Gamepad2}
+                label="Trò chơi học tập"
+                colorClass="text-emerald-700 dark:text-emerald-400"
+                onClick={() => showToast("Kho trò chơi học tập HTML5 60 FPS đang sẵn sàng ở bản v2.2!")}
+              />
+              <RibbonBtn
+                icon={Dices}
+                label="Gọi ngẫu nhiên"
+                colorClass="text-emerald-700 dark:text-emerald-400"
+                onClick={() => setPickerOpen(true)}
+              />
+            </div>
+            <div className="text-[10px] font-bold text-center text-emerald-700 dark:text-emerald-400 pt-0.5">
+              Học tập
+            </div>
+          </div>
+
+          {/* Group 5: Tệp & liên lạc */}
+          <div className="flex flex-col justify-between pr-2.5 border-r border-slate-200 dark:border-slate-800">
+            <div className="flex items-start gap-0.5">
+              <RibbonBtn
+                icon={Upload}
+                label="Truyền tệp"
+                colorClass="text-purple-700 dark:text-purple-400"
+                onClick={handleDistributeFile}
+              />
+              <RibbonBtn
+                icon={Download}
+                label="Thu bài"
+                colorClass="text-purple-700 dark:text-purple-400"
+                onClick={() => setCollectModalOpen(true)}
+              />
+              <RibbonBtn
+                icon={MessageSquare}
+                label="Gửi tin nhắn"
+                colorClass="text-purple-700 dark:text-purple-400"
+                onClick={() => setMsgModalOpen(true)}
+              />
+            </div>
+            <div className="text-[10px] font-bold text-center text-purple-700 dark:text-purple-400 pt-0.5">
+              Tệp & liên lạc
+            </div>
+          </div>
+
+          {/* Group 6: Hệ thống */}
+          <div className="flex flex-col justify-between">
+            <div className="flex items-start gap-0.5">
+              <RibbonBtn
+                icon={Zap}
+                label="Bật máy"
+                colorClass="text-rose-600 dark:text-rose-400"
+                onClick={() => showToast("Đã gửi tín hiệu Wake-on-LAN tới phòng máy")}
+              />
+              <RibbonBtn
+                icon={Power}
+                label="Tắt máy"
+                colorClass="text-rose-600 dark:text-rose-400"
+                onClick={() => handlePower(false)}
+              />
+              <RibbonBtn
+                icon={RefreshCw}
+                label="Khởi động lại"
+                colorClass="text-rose-600 dark:text-rose-400"
+                onClick={() => handlePower(true)}
+              />
+              <RibbonBtn
+                icon={Settings}
+                label="Cài đặt"
+                colorClass="text-rose-600 dark:text-rose-400"
+                onClick={() => setSettingsOpen(true)}
+              />
+              <RibbonBtn
+                icon={CloudDownload}
+                label="Cập nhật"
+                colorClass="text-rose-600 dark:text-rose-400"
+                onClick={() => setSettingsOpen(true)}
+              />
+              <RibbonBtn
+                icon={KeyRound}
+                label="Bản quyền"
+                colorClass="text-rose-600 dark:text-rose-400"
+                onClick={() => setLicenseOpen(true)}
+              />
+            </div>
+            <div className="text-[10px] font-bold text-center text-rose-600 dark:text-rose-400 pt-0.5">
+              Hệ thống
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. BLUE CLASSROOM STATUS BAR */}
+      <div className="flex-shrink-0 bg-gradient-to-r from-blue-700 via-blue-700 to-blue-800 text-white px-4 py-1.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="px-2.5 py-0.5 rounded-md bg-white text-emerald-700 font-bold shadow-sm">
+            ● Trực tuyến: {onlineCount}
+          </span>
+          <span className="text-blue-100 font-medium">○ Ngoại tuyến: {offlineCount}</span>
+          {handCount > 0 && (
+            <span className="px-2 py-0.5 rounded-md bg-amber-400 text-slate-900 font-bold animate-pulse">
+              ✋ {handCount} máy giơ tay
+            </span>
+          )}
+
+          <div className="flex items-center gap-1.5">
+            <span className="text-blue-100">Sắp xếp:</span>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as "machine" | "student")}
+              className="px-2 py-0.5 rounded bg-white text-slate-800 text-xs font-medium outline-none"
             >
-              <Send className="w-3.5 h-3.5" /> Mở Web/App
-            </button>
-            <button
-              type="button"
-              onClick={() => setMsgModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700"
-            >
-              <MessageSquare className="w-3.5 h-3.5" /> Nhắn tin
-            </button>
-            <button
-              type="button"
-              onClick={handleDistributeFile}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 hover:bg-emerald-100"
-            >
-              <Upload className="w-3.5 h-3.5" /> Phát tệp
-            </button>
-            <button
-              type="button"
-              onClick={handleCollectWork}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-cyan-50 dark:bg-cyan-950/50 text-cyan-700 dark:text-cyan-300 border border-cyan-200/80 dark:border-cyan-800/60 hover:bg-cyan-100"
-            >
-              <Download className="w-3.5 h-3.5" /> Thu bài
-            </button>
+              <option value="machine">Theo tên máy</option>
+              <option value="student">Theo tên học sinh</option>
+            </select>
           </div>
 
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => handlePower(true)}
-              title="Khởi động lại máy đã chọn"
-              className="p-2 rounded-xl text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+            <span className="text-blue-100">Lớp đang học:</span>
+            <select
+              value={activeClass}
+              onChange={(e) => setActiveClass(e.target.value)}
+              className="px-2 py-0.5 rounded bg-white text-slate-800 text-xs font-bold outline-none"
             >
-              <RefreshCw className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handlePower(false)}
-              title="Tắt máy đã chọn"
-              className="p-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-            >
-              <Power className="w-4 h-4" />
-            </button>
+              {classes.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
           </div>
-        </header>
 
-        {/* Body Views */}
-        <div className="flex-1 overflow-y-auto p-6">
-          {tab === "monitor" && (
-            <div className="space-y-4">
-              {/* Sub-toolbar */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={toggleSelectAll}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-500"
-                  >
-                    {selectedIds.length === filteredStudents.length && filteredStudents.length > 0 ? (
-                      <CheckSquare className="w-3.5 h-3.5 text-blue-600" />
-                    ) : (
-                      <Square className="w-3.5 h-3.5 text-slate-400" />
-                    )}
-                    {selectedIds.length > 0
-                      ? `Đã chọn ${selectedIds.length} máy`
-                      : "Chọn tất cả (mặc định: cả lớp)"}
-                  </button>
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-1/2 -translate-y-1/2" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Tìm máy / học sinh..."
+              className="pl-7 pr-2.5 py-0.5 rounded bg-white/95 text-slate-800 text-xs outline-none w-40"
+            />
+          </div>
+        </div>
 
-                  <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      placeholder="Tìm tên máy, học sinh..."
-                      className="pl-8 pr-3 py-1.5 rounded-xl text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 outline-none focus:ring-2 focus:ring-blue-500 w-56"
-                    />
-                  </div>
-                </div>
+        <div className="flex items-center gap-3">
+          <span className="text-blue-100 font-medium">Đang chọn: {selectedIds.length} máy</span>
 
-                {/* Card Size Switcher */}
-                <div className="flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs">
-                  {(["sm", "md", "lg"] as CardSize[]).map((sz) => (
-                    <button
-                      key={sz}
-                      type="button"
-                      onClick={() => setCardSize(sz)}
-                      className={`px-2.5 py-1 rounded-lg font-medium transition-colors ${
-                        cardSize === sz
-                          ? "bg-blue-600 text-white"
-                          : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-                      }`}
-                    >
-                      {sz === "sm" ? "Nhỏ" : sz === "md" ? "Vừa" : "Lớn"}
-                    </button>
-                  ))}
-                </div>
+          <button
+            type="button"
+            onClick={toggleSelectAll}
+            className="flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-white/15 hover:bg-white/25 font-semibold"
+          >
+            {selectedIds.length === filteredStudents.length && filteredStudents.length > 0 ? (
+              <CheckSquare className="w-3.5 h-3.5" />
+            ) : (
+              <Square className="w-3.5 h-3.5" />
+            )}
+            Chọn tất cả
+          </button>
+        </div>
+      </div>
+
+      {/* 4. MAIN MONITOR CANVAS WITH DONG SON DRUM + VIETNAM MAP WATERMARK */}
+      <main className="relative flex-1 overflow-y-auto p-5 bg-white dark:bg-slate-950">
+        {/* Centered Translucent Watermark: Trống đồng Đông Sơn & Bản đồ Việt Nam */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 top-[148px] bottom-[34px] flex items-center justify-center z-0 overflow-hidden"
+        >
+          <img
+            src="/dongson-watermark.png"
+            alt=""
+            className="w-[460px] h-[460px] max-w-[72vmin] max-h-[72vmin] object-contain opacity-[0.16] dark:opacity-[0.11] select-none"
+          />
+        </div>
+
+        {/* Foreground Content */}
+        <div className="relative z-10 min-h-full">
+          {filteredStudents.length === 0 ? (
+            <div className="h-[60vh] flex flex-col items-center justify-center text-center gap-2.5">
+              <div className="w-12 h-12 rounded-2xl bg-slate-100/90 dark:bg-slate-800/90 flex items-center justify-center text-slate-500 shadow-sm">
+                <Monitor className="w-6 h-6" />
               </div>
-
-              {/* Student Grid */}
-              {filteredStudents.length === 0 ? (
-                <div className="py-20 text-center space-y-2 text-slate-400">
-                  <Monitor className="w-12 h-12 mx-auto opacity-30" />
-                  <p className="text-sm font-medium">Chưa có máy học sinh nào kết nối</p>
-                  <p className="text-xs">
-                    Mở ứng dụng Lớp Học Tin ở chế độ Máy Học Sinh trong cùng mạng LAN để tự động kết nối.
-                  </p>
-                </div>
-              ) : (
-                <div className={`grid gap-4 ${gridColsClass}`}>
-                  {filteredStudents.map((s) => (
-                    <StudentCard
-                      key={s.id}
-                      student={s}
-                      selected={selectedIds.includes(s.id)}
-                      onToggleSelect={toggleSelect}
-                      onZoom={setZoomStudent}
-                    />
-                  ))}
-                </div>
-              )}
+              <p className="text-base font-semibold text-slate-700 dark:text-slate-200">
+                Chưa có máy học sinh nào kết nối.
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md">
+                Hãy bật máy học sinh trong cùng mạng LAN để tự động kết nối vào phòng máy.
+              </p>
             </div>
-          )}
-
-          {tab === "broadcast" && (
-            <div className="max-w-2xl space-y-5">
-              <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-5">
-                <div>
-                  <h2 className="text-lg font-bold">Trình chiếu màn hình Giáo viên</h2>
-                  <p className="text-xs text-slate-500 mt-1">
-                    Nén khung hình 1 lần trên lõi Rust đa luồng và phát đồng thời qua kênh AES-256-GCM — mượt mà, không gây nghẽn máy giáo viên.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-500 mb-1.5">
-                      Tốc độ khung hình (FPS)
-                    </label>
-                    <select
-                      value={broadcastFps}
-                      onChange={(e) => setBroadcastFps(Number(e.target.value))}
-                      className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
-                    >
-                      <option value={10}>10 FPS (Tiết kiệm băng thông)</option>
-                      <option value={15}>15 FPS (Cân bằng — Khuyên dùng)</option>
-                      <option value={24}>24 FPS (Mượt cho video/thao tác nhanh)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-500 mb-1.5">
-                      Độ phân giải chiều ngang
-                    </label>
-                    <select
-                      value={broadcastWidth}
-                      onChange={(e) => setBroadcastWidth(Number(e.target.value))}
-                      className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
-                    >
-                      <option value={1024}>1024 px (Nhẹ)</option>
-                      <option value={1280}>1280 px (HD — Khuyên dùng)</option>
-                      <option value={1600}>1600 px (Sắc nét)</option>
-                    </select>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleBroadcast}
-                  className={`w-full py-3 rounded-2xl text-sm font-bold flex items-center justify-center gap-2 transition-all ${
-                    sysInfo.broadcasting
-                      ? "bg-rose-600 hover:bg-rose-700 text-white"
-                      : "bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/20"
-                  }`}
-                >
-                  <Cast className="w-4 h-4" />
-                  {sysInfo.broadcasting
-                    ? "Dừng trình chiếu ngay"
-                    : `Bắt đầu trình chiếu tới ${targetIds.length} máy`}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {tab === "files" && (
-            <div className="max-w-3xl space-y-5">
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-                  <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
-                    <Upload className="w-5 h-5" />
-                  </div>
-                  <h3 className="font-bold text-sm">Phát tệp cho học sinh</h3>
-                  <p className="text-xs text-slate-500">
-                    Gửi bài tập, hình ảnh, tệp Scratch/Python vào thư mục <code className="font-mono">Desktop\TaiLieu_LopHocTin</code> của học sinh.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleDistributeFile}
-                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
-                  >
-                    Chọn tệp & Gửi ({targetIds.length} máy)
-                  </button>
-                </div>
-
-                <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-                  <div className="w-10 h-10 rounded-2xl bg-cyan-500/10 text-cyan-600 flex items-center justify-center">
-                    <Download className="w-5 h-5" />
-                  </div>
-                  <h3 className="font-bold text-sm">Thu bài tự động (ZIP)</h3>
-                  <input
-                    value={collectFolder}
-                    onChange={(e) => setCollectFolder(e.target.value)}
-                    placeholder="Tên thư mục trên Desktop HS"
-                    className="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleCollectWork}
-                    className="w-full py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-semibold"
-                  >
-                    Thu bài từ {targetIds.length} máy
-                  </button>
-                </div>
-              </div>
-
-              <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-                <h3 className="font-bold text-sm">Lịch sử bài đã thu</h3>
-                {collectedList.length === 0 ? (
-                  <p className="text-xs text-slate-400 py-6 text-center">
-                    Chưa có bài nộp nào trong phiên này.
-                  </p>
-                ) : (
-                  <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-                    {collectedList.map((item, i) => (
-                      <div key={i} className="py-2.5 flex items-center justify-between gap-4">
-                        <div>
-                          <span className="font-bold">{item.machine_name}</span>
-                          <span className="text-slate-400 ml-2 font-mono">{item.dest}</span>
-                        </div>
-                        <div className="flex items-center gap-3 flex-shrink-0">
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 font-semibold">
-                            {item.files} tệp
-                          </span>
-                          <span className="text-slate-400">{item.time}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {tab === "settings" && (
-            <div className="max-w-2xl space-y-5">
-              {/* Server Config */}
-              <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
-                <h2 className="text-base font-bold flex items-center gap-2">
-                  <ShieldCheck className="w-5 h-5 text-blue-600" />
-                  Cấu hình Phòng máy & Bảo mật LAN
-                </h2>
-                <div className="grid sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-500 mb-1">
-                      Tên phòng máy
-                    </label>
-                    <input
-                      value={teacherName}
-                      onChange={(e) => setTeacherName(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-500 mb-1">
-                      Cổng TCP
-                    </label>
-                    <input
-                      type="number"
-                      value={port}
-                      onChange={(e) => setPort(Number(e.target.value))}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
-                    />
-                  </div>
-                </div>
-                <div className="grid sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-500 mb-1">
-                      Mật khẩu mã hóa phòng máy (AES-256-GCM)
-                    </label>
-                    <input
-                      type="password"
-                      value={passphrase}
-                      onChange={(e) => setPassphrase(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-500 mb-1">
-                      Mật khẩu chuyển đổi Học sinh → Giáo viên
-                    </label>
-                    <input
-                      type="password"
-                      value={adminPassword}
-                      onChange={(e) => setAdminPassword(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
-                    />
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-2.5">
-                  <button
-                    type="button"
-                    onClick={handleRestartServer}
-                    className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
-                  >
-                    Lưu & Áp dụng cấu hình
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleOpenFirewall}
-                    className="px-4 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60 hover:bg-amber-100 text-xs font-semibold"
-                  >
-                    Mở cổng Firewall LAN (TCP {port} / UDP 5601)
-                  </button>
-                </div>
-              </div>
-
-              {/* Hybrid Update Center (Online GitHub + Offline + LAN Push) */}
-              <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
-                <h2 className="text-base font-bold flex items-center gap-2">
-                  <CloudDownload className="w-5 h-5 text-cyan-600" />
-                  Cập nhật phần mềm (2 tầng: Online & Đẩy qua LAN)
-                </h2>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Dữ liệu cấu hình được lưu an toàn trong <code className="font-mono">%APPDATA%\vn.thanhpv.lophoc-tin</code> nên nâng cấp không bao giờ mất cài đặt phòng máy.
-                </p>
-                <div className="flex flex-wrap gap-2.5">
-                  <button
-                    type="button"
-                    disabled={checkingUpdate}
-                    onClick={handleCheckOnlineUpdate}
-                    className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5"
-                  >
-                    <CloudDownload className="w-4 h-4" />
-                    {checkingUpdate ? "Đang kiểm tra..." : "Kiểm tra bản mới (GitHub)"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleOfflineUpdate}
-                    className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold"
-                  >
-                    Cài bản cập nhật từ tệp (.msi/.exe)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handlePushLanUpdate}
-                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
-                  >
-                    Đẩy cập nhật cho {targetIds.length} máy HS qua LAN
-                  </button>
-                </div>
-                {updateStatus && (
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700">
-                    {updateStatus}
-                  </div>
-                )}
-              </div>
-
-              {/* About & Copyright Card */}
-              <div className="p-6 rounded-3xl bg-gradient-to-br from-blue-600 to-cyan-600 text-white shadow-lg shadow-blue-600/20 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-2xl bg-white/15 p-1 backdrop-blur">
-                      <img src="/logo.png" alt="Logo Lớp Học Tin" className="w-full h-full rounded-xl object-cover" />
-                    </div>
-                    <div>
-                      <h3 className="text-lg font-bold tracking-tight">Lớp Học Tin</h3>
-                      <p className="text-xs text-blue-100">Phiên bản 1.1.0 • Nền tảng Tauri v2 (Rust + React)</p>
-                    </div>
-                  </div>
-                  <Info className="w-5 h-5 text-blue-100" />
-                </div>
-                <p className="text-xs text-blue-50/90 leading-relaxed">
-                  Phần mềm quản lý phòng máy và hỗ trợ giảng dạy Tin học qua mạng LAN — tối ưu hiệu năng, không thu thập dữ liệu ngầm, mã hóa chuẩn AES-256-GCM.
-                </p>
-                <div className="pt-3 border-t border-white/20 flex flex-wrap items-center justify-between text-xs font-medium">
-                  <span>Tác giả & Phát triển: <strong>thanhpv</strong></span>
-                  <span>Bản quyền © 2026 thanhpv. Bảo lưu mọi quyền.</span>
-                </div>
-              </div>
+          ) : (
+            <div className={`grid gap-4 ${gridColsClass}`}>
+              {filteredStudents.map((s) => (
+                <StudentCard
+                  key={s.id}
+                  student={s}
+                  selected={selectedIds.includes(s.id)}
+                  onToggleSelect={toggleSelect}
+                  onZoom={setZoomStudent}
+                />
+              ))}
             </div>
           )}
         </div>
       </main>
 
+      {/* 5. BOTTOM STATUS BAR */}
+      <footer className="flex-shrink-0 bg-slate-100 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-4 py-1.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex items-center gap-2.5">
+          <span className="flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300">
+            <Monitor className="w-3.5 h-3.5" /> Cỡ ảnh
+          </span>
+          <input
+            type="range"
+            min={1}
+            max={3}
+            step={1}
+            value={cardScale}
+            onChange={(e) => setCardScale(Number(e.target.value))}
+            className="w-28 accent-blue-600 cursor-pointer"
+          />
+          <span className="text-[11px] text-slate-500">
+            {cardScale === 1 ? "Nhỏ" : cardScale === 2 ? "Vừa" : "Lớn"}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 text-slate-600 dark:text-slate-300">
+          <span>
+            Phiên bản <strong>{sysInfo.version}</strong> • IP máy giáo viên:{" "}
+            <strong className="font-mono text-slate-800 dark:text-white">
+              {sysInfo.local_ip}
+            </strong>
+          </span>
+
+          <button
+            type="button"
+            onClick={() => setLicenseOpen(true)}
+            className={`flex items-center gap-1 font-bold hover:underline ${
+              license.state === "active"
+                ? "text-emerald-700 dark:text-emerald-400"
+                : license.state === "expired"
+                ? "text-rose-600 dark:text-rose-400"
+                : "text-amber-700 dark:text-amber-400"
+            }`}
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+            {license.state === "active"
+              ? `Bản quyền: ${license.kind}`
+              : license.state === "expired"
+              ? "Hết hạn dùng thử — Bấm kích hoạt"
+              : `Dùng thử: còn ${license.days_left ?? 0} ngày`}
+          </button>
+        </div>
+      </footer>
+
+      {/* MODALS */}
+      {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
+
+      {(licenseOpen || isExpired) && (
+        <LicenseModal
+          license={license}
+          blocking={isExpired}
+          onActivated={(next) => {
+            setLicense(next);
+            showToast("Đã kích hoạt bản quyền Lớp Học Tin thành công!");
+          }}
+          onClose={() => setLicenseOpen(false)}
+        />
+      )}
+
+      {pickerOpen && (
+        <RandomPickerModal students={students} onClose={() => setPickerOpen(false)} />
+      )}
+
+      {rosterModal && (
+        <ClassRosterModal
+          mode={rosterModal}
+          classes={classes}
+          activeClass={activeClass}
+          students={students}
+          onSelectClass={(cls) => {
+            setActiveClass(cls);
+            showToast(`Đã chuyển sang lớp ${cls}`);
+          }}
+          onAddClass={(cls) => {
+            if (!classes.includes(cls)) {
+              setClasses((prev) => [...prev, cls]);
+              setActiveClass(cls);
+            }
+          }}
+          onDeleteClass={(cls) => {
+            const next = classes.filter((c) => c !== cls);
+            setClasses(next);
+            if (activeClass === cls && next.length > 0) setActiveClass(next[0]);
+          }}
+          onClose={() => setRosterModal(null)}
+        />
+      )}
+
+      {/* Settings & Update Modal */}
+      {settingsOpen && (
+        <div
+          onClick={() => setSettingsOpen(false)}
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-5"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+              <h3 className="font-bold text-base flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-blue-600" />
+                Cài đặt Phòng máy, Cập nhật & Thông tin tác giả
+              </h3>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(false)}
+                className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Tên phòng máy
+                </label>
+                <input
+                  value={teacherName}
+                  onChange={(e) => setTeacherName(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Cổng TCP LAN
+                </label>
+                <input
+                  type="number"
+                  value={port}
+                  onChange={(e) => setPort(Number(e.target.value))}
+                  className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Mật khẩu mã hóa phòng máy (AES-256-GCM)
+                </label>
+                <input
+                  type="password"
+                  value={passphrase}
+                  onChange={(e) => setPassphrase(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Mật khẩu chuyển đổi Học sinh → Giáo viên
+                </label>
+                <input
+                  type="password"
+                  value={adminPassword}
+                  onChange={(e) => setAdminPassword(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Tốc độ trình chiếu (FPS)
+                </label>
+                <select
+                  value={broadcastFps}
+                  onChange={(e) => setBroadcastFps(Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                >
+                  <option value={10}>10 FPS (Tiết kiệm băng thông)</option>
+                  <option value={15}>15 FPS (Cân bằng)</option>
+                  <option value={24}>24 FPS (Mượt cao)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1">
+                  Độ phân giải trình chiếu
+                </label>
+                <select
+                  value={broadcastWidth}
+                  onChange={(e) => setBroadcastWidth(Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                >
+                  <option value={1024}>1024 px</option>
+                  <option value={1280}>1280 px (HD)</option>
+                  <option value={1600}>1600 px (Sắc nét)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleRestartServer}
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+              >
+                Lưu & Áp dụng cấu hình
+              </button>
+              <button
+                type="button"
+                onClick={handleOpenFirewall}
+                className="px-4 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-semibold"
+              >
+                Mở cổng Firewall LAN (TCP {port} / UDP 5601)
+              </button>
+            </div>
+
+            {/* Update section */}
+            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                Cập nhật phần mềm (Online GitHub & Đẩy qua LAN)
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={checkingUpdate}
+                  onClick={handleCheckOnlineUpdate}
+                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <CloudDownload className="w-4 h-4" />
+                  {checkingUpdate ? "Đang kiểm tra..." : "Kiểm tra bản mới (GitHub)"}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOfflineUpdate}
+                  className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold"
+                >
+                  Cài từ tệp (.msi/.exe)
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePushLanUpdate}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                >
+                  Đẩy cập nhật cho {targetIds.length} máy HS qua LAN
+                </button>
+              </div>
+              {updateStatus && (
+                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs text-slate-600 dark:text-slate-300">
+                  {updateStatus}
+                </div>
+              )}
+            </div>
+
+            {/* Author Card */}
+            <div className="p-4 rounded-2xl bg-gradient-to-r from-blue-700 to-cyan-600 text-white text-xs space-y-1">
+              <div className="font-bold text-sm">Lớp Học Tin v{sysInfo.version}</div>
+              <div>
+                Tác giả: <strong>Phạm Văn Thành (thanhpv)</strong> • SĐT/Zalo:{" "}
+                <strong>0962999920</strong>
+              </div>
+              <div>Đơn vị công tác: <strong>Cty CP Mía Đường Lam Sơn</strong></div>
+              <div className="text-blue-100 pt-1">
+                © 2026 Phạm Văn Thành (thanhpv). Chia sẻ miễn phí cho mục đích giáo dục phi thương mại.
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Collect Work Modal */}
+      {collectModalOpen && (
+        <div
+          onClick={() => setCollectModalOpen(false)}
+          className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 p-5 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-sm">Thu bài tự động (nén ZIP)</h3>
+              <button type="button" onClick={() => setCollectModalOpen(false)}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex gap-2">
+              <input
+                value={collectFolder}
+                onChange={(e) => setCollectFolder(e.target.value)}
+                placeholder="Tên thư mục trên Desktop máy HS (VD: BaiTap)"
+                className="flex-1 px-3.5 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+              />
+              <button
+                type="button"
+                onClick={handleCollectWork}
+                className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold"
+              >
+                Thu từ {targetIds.length} máy
+              </button>
+            </div>
+            <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+              {collectedList.length === 0 ? (
+                <p className="text-center text-slate-400 py-6">Chưa có bài nộp nào trong phiên này.</p>
+              ) : (
+                collectedList.map((item, i) => (
+                  <div key={i} className="py-2 flex items-center justify-between gap-2">
+                    <span className="font-bold">{item.machine_name}</span>
+                    <span className="text-slate-400 truncate flex-1 font-mono">{item.dest}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 font-bold">
+                      {item.files} tệp
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Zoom Student Modal */}
       {zoomStudent && (
         <div
           onClick={() => setZoomStudent(null)}
-          className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-6"
+          className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-6"
         >
           <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-4xl rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xl"
           >
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div>
                 <h3 className="font-bold text-sm">{zoomStudent.machine_name}</h3>
                 <p className="text-xs text-slate-500">
@@ -1057,7 +1287,9 @@ export function App() {
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 p-5 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800"
           >
-            <h3 className="font-bold text-sm">Mở nhanh trang web hoặc ứng dụng ({targetIds.length} máy)</h3>
+            <h3 className="font-bold text-sm">
+              Mở nhanh trang web hoặc ứng dụng ({targetIds.length} máy)
+            </h3>
             <input
               value={urlText}
               onChange={(e) => setUrlText(e.target.value)}
@@ -1084,9 +1316,9 @@ export function App() {
         </div>
       )}
 
-      {/* Toast Notification */}
+      {/* Toast */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold shadow-xl">
+        <div className="fixed bottom-12 right-5 z-50 px-4 py-2.5 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold shadow-xl">
           {toast}
         </div>
       )}

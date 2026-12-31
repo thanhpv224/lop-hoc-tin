@@ -1,7 +1,7 @@
 // Copyright (c) 2026 thanhpv. All rights reserved.
 // Project: Lớp Học Tin — Student Mode UI (Password-protected role switch + 2-way LAN discovery)
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Hand, KeyRound, Lock, Monitor, Plug, PlugZap, ShieldAlert } from "lucide-react";
 import { Logo } from "./Logo";
 import {
@@ -47,6 +47,7 @@ export const StudentMode: React.FC<StudentModeProps> = ({
   const [handRaised, setHandRaised] = useState(false);
   const [broadcastImg, setBroadcastImg] = useState<string | null>(null);
   const [teacherMsg, setTeacherMsg] = useState<string | null>(null);
+  const broadcastWatchdogRef = useRef<number | null>(null);
 
   // Password gate modal (protects switching to Teacher mode or disconnecting)
   const [authModal, setAuthModal] = useState<null | "teacher" | "disconnect">(null);
@@ -55,6 +56,12 @@ export const StudentMode: React.FC<StudentModeProps> = ({
 
   useEffect(() => {
     const cleanups: Array<() => void> = [];
+    const clearWatchdog = () => {
+      if (broadcastWatchdogRef.current !== null) {
+        window.clearTimeout(broadcastWatchdogRef.current);
+        broadcastWatchdogRef.current = null;
+      }
+    };
     (async () => {
       cleanups.push(
         await listenEvent<{ connected: boolean; target?: string }>("student-status", (s) => {
@@ -63,16 +70,24 @@ export const StudentMode: React.FC<StudentModeProps> = ({
             setConnectedTarget(s.target);
           } else if (!s.connected) {
             setConnectedTarget(null);
+            clearWatchdog();
+            setBroadcastImg(null);
           }
         })
       );
       cleanups.push(
         await listenEvent<string>("broadcast-frame", (b64) => {
           setBroadcastImg(b64);
+          // Safety watchdog: if no new frame arrives for 4s, automatically exit broadcast screen
+          clearWatchdog();
+          broadcastWatchdogRef.current = window.setTimeout(() => {
+            setBroadcastImg(null);
+          }, 4000);
         })
       );
       cleanups.push(
         await listenEvent("broadcast-stop", () => {
+          clearWatchdog();
           setBroadcastImg(null);
         })
       );
@@ -88,7 +103,10 @@ export const StudentMode: React.FC<StudentModeProps> = ({
         })
       );
     })();
-    return () => cleanups.forEach((fn) => fn());
+    return () => {
+      clearWatchdog();
+      cleanups.forEach((fn) => fn());
+    };
   }, []);
 
   const handleConnect = async () => {

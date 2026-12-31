@@ -234,6 +234,9 @@ impl StudentAgent {
                 thumb_task.abort();
                 w_task.abort();
                 *out_slot.write().await = None;
+                let _ = set_input_locked(false);
+                let _ = app.emit("broadcast-stop", ());
+                let _ = app.emit("student-lock", false);
                 let _ = app.emit("student-status", serde_json::json!({ "connected": false }));
                 tokio::time::sleep(Duration::from_secs(2)).await;
             }

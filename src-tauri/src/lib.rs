@@ -6,6 +6,7 @@ mod config;
 mod control;
 mod discovery;
 mod files;
+mod license;
 mod protocol;
 mod screen;
 mod server;
@@ -13,6 +14,7 @@ mod student_agent;
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use config::{load_app_config, save_app_config, AppConfig};
+use license::{activate_license_key, check_license_status, LicenseStatus};
 use protocol::DEFAULT_TCP_PORT;
 use serde::Serialize;
 use server::{StudentInfo, TeacherServer};
@@ -51,8 +53,8 @@ fn get_system_info(state: State<'_, AppState>) -> SystemInfo {
 
     SystemInfo {
         app_name: "Lớp Học Tin".to_string(),
-        version: "1.1.0".to_string(),
-        author: "thanhpv".to_string(),
+        version: "2.0.0".to_string(),
+        author: "Phạm Văn Thành (thanhpv)".to_string(),
         local_ip,
         hostname,
         default_port: DEFAULT_TCP_PORT,
@@ -153,6 +155,16 @@ async fn collect_work(
             Vec::new(),
         )
         .await)
+}
+
+#[tauri::command]
+fn get_license_status() -> LicenseStatus {
+    check_license_status()
+}
+
+#[tauri::command]
+fn activate_license(key: String) -> Result<LicenseStatus, String> {
+    activate_license_key(&key)
 }
 
 #[tauri::command]
@@ -278,6 +290,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_system_info,
+            get_license_status,
+            activate_license,
             load_config,
             save_config,
             start_teacher_server,

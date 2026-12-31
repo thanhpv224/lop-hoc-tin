@@ -1,9 +1,9 @@
 {
   "name": "lop-hoc-tin",
   "private": true,
-  "version": "1.1.0",
-  "description": "Lớp Học Tin - Phần mềm quản lý phòng máy & giảng dạy Tin học hiện đại (by thanhpv)",
-  "author": "thanhpv",
+  "version": "2.0.0",
+  "description": "Lớp Học Tin - Phần mềm quản lý phòng máy & giảng dạy Tin học hiện đại (Phạm Văn Thành - thanhpv)",
+  "author": "Phạm Văn Thành (thanhpv)",
   "license": "Proprietary",
   "type": "module",
   "scripts": {

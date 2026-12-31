@@ -171,7 +171,12 @@ impl TeacherServer {
                 },
                 binary: bin.clone(),
             };
-            if client.tx.try_send(msg).is_ok() {
+            // Control commands use reliable send (with short timeout) so they are never dropped
+            let tx = client.tx.clone();
+            if tokio::time::timeout(Duration::from_millis(500), tx.send(msg))
+                .await
+                .is_ok_and(|r| r.is_ok())
+            {
                 sent += 1;
             }
         }
@@ -183,8 +188,9 @@ impl TeacherServer {
     pub async fn set_broadcast(&self, ids: Vec<String>, enable: bool, fps: u64, width: u32) {
         if !enable {
             self.broadcasting.store(false, Ordering::SeqCst);
+            // Always notify ALL connected clients to exit broadcast reliably
             let _ = self
-                .send_command(&ids, "broadcast_stop", serde_json::json!({}), Vec::new())
+                .send_command(&[], "broadcast_stop", serde_json::json!({}), Vec::new())
                 .await;
             let mut map = self.clients.write().await;
             for c in map.values_mut() {
@@ -211,9 +217,14 @@ impl TeacherServer {
                 }
             }
 
-            while broadcasting.load(Ordering::Relaxed) {
+            while broadcasting.load(Ordering::SeqCst) {
                 let start = tokio::time::Instant::now();
                 let encoded = tokio::task::spawn_blocking(move || capture_jpeg(width, 65)).await;
+
+                // Re-check AFTER blocking capture so no stray frame is sent after broadcast_stop!
+                if !broadcasting.load(Ordering::SeqCst) {
+                    break;
+                }
 
                 if let Ok(Ok(jpeg_bytes)) = encoded {
                     let shared = Arc::new(jpeg_bytes);
@@ -229,7 +240,7 @@ impl TeacherServer {
                             },
                             binary: shared.clone(),
                         };
-                        // Non-blocking try_send: drops stale frame for lagging clients instead of stalling class
+                        // Non-blocking try_send for video frames only
                         let _ = client.tx.try_send(msg);
                     }
                 }
@@ -238,6 +249,26 @@ impl TeacherServer {
                 if elapsed < frame_interval {
                     tokio::time::sleep(frame_interval - elapsed).await;
                 }
+            }
+
+            // Guaranteed final broadcast_stop after loop exits so no student is ever stuck
+            let senders: Vec<mpsc::Sender<OutgoingMsg>> = {
+                let mut map = clients.write().await;
+                for c in map.values_mut() {
+                    c.info.broadcasting = false;
+                }
+                map.values().map(|c| c.tx.clone()).collect()
+            };
+            let stop_msg = OutgoingMsg {
+                header: PacketHeader {
+                    cmd: "broadcast_stop".to_string(),
+                    payload: serde_json::json!({}),
+                },
+                binary: Arc::new(Vec::new()),
+            };
+            for tx in senders {
+                let _ = tokio::time::timeout(Duration::from_millis(500), tx.send(stop_msg.clone()))
+                    .await;
             }
         });
     }

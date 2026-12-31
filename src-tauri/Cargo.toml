@@ -1,8 +1,8 @@
 [package]
 name = "lop-hoc-tin"
-version = "1.1.0"
+version = "2.0.0"
 description = "Lớp Học Tin - Phần mềm quản lý phòng máy & giảng dạy Tin học hiện đại"
-authors = ["thanhpv"]
+authors = ["Phạm Văn Thành (thanhpv)"]
 edition = "2021"
 
 [lib]
@@ -25,6 +25,7 @@ base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }
 local-ip-address = "0.6"
 aes-gcm = "0.10"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
 sha2 = "0.10"
 rand = "0.8"
 zip = { version = "2.2", default-features = false, features = ["deflate"] }

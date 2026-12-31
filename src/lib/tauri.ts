@@ -121,6 +121,39 @@ export async function studentRaiseHand(on: boolean): Promise<void> {
   await invoke("student_raise_hand", { on });
 }
 
+export interface LicenseStatus {
+  machine_code: string;
+  state: "active" | "trial" | "expired";
+  days_left: number | null;
+  kind: string;
+  licensee: string;
+  expiry: string | null;
+  message: string;
+}
+
+export async function getLicenseStatus(): Promise<LicenseStatus> {
+  if (!isTauriRuntime()) {
+    return {
+      machine_code: "LHT-DEMO-2026-8888",
+      state: "trial",
+      days_left: 7,
+      kind: "Dùng thử 7 ngày",
+      licensee: "Chưa kích hoạt",
+      expiry: null,
+      message:
+        "Đang dùng thử: còn 7 ngày. Liên hệ Zalo 0962999920 (Phạm Văn Thành) để nhận mã kích hoạt miễn phí.",
+    };
+  }
+  return invoke<LicenseStatus>("get_license_status");
+}
+
+export async function activateLicense(key: string): Promise<LicenseStatus> {
+  if (!isTauriRuntime()) {
+    throw new Error("Chỉ kích hoạt được trên bản cài đặt Desktop (.msi/.exe).");
+  }
+  return invoke<LicenseStatus>("activate_license", { key });
+}
+
 export async function loadAppConfig(): Promise<AppConfig> {
   if (!isTauriRuntime()) {
     return {
