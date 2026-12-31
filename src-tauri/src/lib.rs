@@ -51,7 +51,7 @@ fn get_system_info(state: State<'_, AppState>) -> SystemInfo {
 
     SystemInfo {
         app_name: "Lớp Học Tin".to_string(),
-        version: "1.0.0".to_string(),
+        version: "1.1.0".to_string(),
         author: "thanhpv".to_string(),
         local_ip,
         hostname,
@@ -214,6 +214,11 @@ fn install_local_update(installer_path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_lan_firewall(port: Option<u16>) -> Result<(), String> {
+    control::open_lan_firewall(port.unwrap_or(DEFAULT_TCP_PORT), protocol::DEFAULT_UDP_PORT)
+}
+
+#[tauri::command]
 fn wake_machine(mac: String) -> Result<(), String> {
     control::send_wol(&mac)
 }
@@ -284,6 +289,7 @@ pub fn run() {
             collect_work,
             push_lan_update,
             install_local_update,
+            open_lan_firewall,
             wake_machine,
             capture_self_preview,
             start_student_agent,

@@ -41,6 +41,7 @@ import {
   getSystemInfo,
   listenEvent,
   loadAppConfig,
+  openLanFirewall,
   pickAndDistributeFile,
   pickAndInstallLocalUpdate,
   pickAndPushLanUpdate,
@@ -111,7 +112,11 @@ export function App() {
   });
 
   const [passphrase, setPassphrase] = useState("LopHocTin@2026");
+  const [adminPassword, setAdminPassword] = useState("LopHocTin@2026");
   const [teacherName, setTeacherName] = useState("Phòng Tin Học 01");
+  const [machineName, setMachineName] = useState("MAY-01");
+  const [studentName, setStudentName] = useState("");
+  const [savedTeacherIp, setSavedTeacherIp] = useState("");
   const [port, setPort] = useState(5600);
   const [broadcastFps, setBroadcastFps] = useState(15);
   const [broadcastWidth, setBroadcastWidth] = useState(1280);
@@ -149,18 +154,25 @@ export function App() {
     (async () => {
       const [info, cfg] = await Promise.all([getSystemInfo(), loadAppConfig()]);
       setSysInfo(info);
+      setRole(cfg.role === "student" ? "student" : "teacher");
       setTeacherName(cfg.teacher_name);
       setPort(cfg.port);
       setPassphrase(cfg.passphrase);
+      setAdminPassword(cfg.admin_password || cfg.passphrase);
+      setMachineName(cfg.machine_name || info.hostname);
+      setStudentName(cfg.student_name || "");
+      setSavedTeacherIp(cfg.teacher_ip || "");
       setBroadcastFps(cfg.broadcast_fps);
       setBroadcastWidth(cfg.broadcast_width);
 
-      // Auto-start LAN server in Teacher mode using persisted AppData config
-      try {
-        await startTeacherServer(cfg.port, cfg.passphrase, cfg.teacher_name);
-        setSysInfo((prev) => ({ ...prev, server_running: true }));
-      } catch (err) {
-        showToast(String(err));
+      // Auto-start LAN server only when starting in Teacher mode
+      if (cfg.role !== "student") {
+        try {
+          await startTeacherServer(cfg.port, cfg.passphrase, cfg.teacher_name);
+          setSysInfo((prev) => ({ ...prev, server_running: true }));
+        } catch (err) {
+          showToast(String(err));
+        }
       }
 
       unsubStudents = await listenEvent("students-changed", async () => {
@@ -312,18 +324,55 @@ export function App() {
     showToast(`Đã gửi lệnh ${label} tới ${targetIds.length} máy`);
   };
 
-  const handleRestartServer = async () => {
+  const persistConfig = async (overrides: Partial<Parameters<typeof saveAppConfig>[0]> = {}) => {
     await saveAppConfig({
+      role,
       teacher_name: teacherName,
       port,
       passphrase,
+      admin_password: adminPassword,
+      machine_name: machineName,
+      student_name: studentName,
+      teacher_ip: savedTeacherIp,
       broadcast_fps: broadcastFps,
       broadcast_width: broadcastWidth,
+      ...overrides,
     });
+  };
+
+  const handleRestartServer = async () => {
+    await persistConfig();
     await stopTeacherServer();
     await startTeacherServer(port, passphrase, teacherName);
     setSysInfo((prev) => ({ ...prev, server_running: true }));
     showToast(`Đã lưu vào AppData & khởi động lại máy chủ cổng ${port}`);
+  };
+
+  const handleOpenFirewall = async () => {
+    try {
+      await openLanFirewall(port);
+      showToast(`Đã mở cổng Firewall Windows (TCP ${port} & UDP 5601) cho mạng LAN!`);
+    } catch (err) {
+      showToast(String(err));
+    }
+  };
+
+  const switchToStudentRole = async () => {
+    await stopTeacherServer();
+    setSysInfo((prev) => ({ ...prev, server_running: false, broadcasting: false }));
+    setRole("student");
+    await persistConfig({ role: "student" });
+  };
+
+  const switchToTeacherRole = async () => {
+    setRole("teacher");
+    await persistConfig({ role: "teacher" });
+    try {
+      await startTeacherServer(port, passphrase, teacherName);
+      setSysInfo((prev) => ({ ...prev, server_running: true }));
+    } catch (err) {
+      showToast(String(err));
+    }
   };
 
   const handleCheckOnlineUpdate = async () => {
@@ -359,8 +408,18 @@ export function App() {
     return (
       <StudentMode
         defaultPassphrase={passphrase}
+        adminPassword={adminPassword}
         defaultPort={port}
-        onBackToTeacher={() => setRole("teacher")}
+        initialMachineName={machineName}
+        initialStudentName={studentName}
+        initialTeacherIp={savedTeacherIp}
+        onSaveStudentPrefs={(prefs) => {
+          setMachineName(prefs.machine_name);
+          setStudentName(prefs.student_name);
+          setSavedTeacherIp(prefs.teacher_ip);
+          void persistConfig({ role: "student", ...prefs });
+        }}
+        onBackToTeacher={switchToTeacherRole}
       />
     );
   }
@@ -377,7 +436,7 @@ export function App() {
       {/* Sidebar */}
       <aside className="w-64 flex-shrink-0 flex flex-col justify-between border-r border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900/90 p-4">
         <div className="space-y-6">
-          <Logo size={40} subtitle="v1.0 • by thanhpv" />
+          <Logo size={40} subtitle="v1.1 • by thanhpv" />
 
           <nav className="space-y-1">
             {[
@@ -438,7 +497,7 @@ export function App() {
         <div className="space-y-2 pt-4 border-t border-slate-200/80 dark:border-slate-800">
           <button
             type="button"
-            onClick={() => setRole("student")}
+            onClick={switchToStudentRole}
             className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
           >
             <Laptop className="w-3.5 h-3.5" />
@@ -797,24 +856,46 @@ export function App() {
                     />
                   </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-1">
-                    Mật khẩu mã hóa phòng máy (AES-256-GCM)
-                  </label>
-                  <input
-                    type="password"
-                    value={passphrase}
-                    onChange={(e) => setPassphrase(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
-                  />
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1">
+                      Mật khẩu mã hóa phòng máy (AES-256-GCM)
+                    </label>
+                    <input
+                      type="password"
+                      value={passphrase}
+                      onChange={(e) => setPassphrase(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1">
+                      Mật khẩu chuyển đổi Học sinh → Giáo viên
+                    </label>
+                    <input
+                      type="password"
+                      value={adminPassword}
+                      onChange={(e) => setAdminPassword(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                    />
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleRestartServer}
-                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
-                >
-                  Lưu & Áp dụng cấu hình
-                </button>
+                <div className="flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleRestartServer}
+                    className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+                  >
+                    Lưu & Áp dụng cấu hình
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenFirewall}
+                    className="px-4 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60 hover:bg-amber-100 text-xs font-semibold"
+                  >
+                    Mở cổng Firewall LAN (TCP {port} / UDP 5601)
+                  </button>
+                </div>
               </div>
 
               {/* Hybrid Update Center (Online GitHub + Offline + LAN Push) */}
@@ -867,7 +948,7 @@ export function App() {
                     </div>
                     <div>
                       <h3 className="text-lg font-bold tracking-tight">Lớp Học Tin</h3>
-                      <p className="text-xs text-blue-100">Phiên bản 1.0.0 • Nền tảng Tauri v2 (Rust + React)</p>
+                      <p className="text-xs text-blue-100">Phiên bản 1.1.0 • Nền tảng Tauri v2 (Rust + React)</p>
                     </div>
                   </div>
                   <Info className="w-5 h-5 text-blue-100" />

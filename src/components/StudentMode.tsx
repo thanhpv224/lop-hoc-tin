@@ -1,8 +1,8 @@
 // Copyright (c) 2026 thanhpv. All rights reserved.
-// Project: Lớp Học Tin — Student Mode UI (Zero-polling event-driven)
+// Project: Lớp Học Tin — Student Mode UI (Password-protected role switch + 2-way LAN discovery)
 
 import React, { useEffect, useState } from "react";
-import { Hand, Lock, Monitor, Plug, PlugZap, ArrowLeft } from "lucide-react";
+import { Hand, KeyRound, Lock, Monitor, Plug, PlugZap, ShieldAlert } from "lucide-react";
 import { Logo } from "./Logo";
 import {
   listenEvent,
@@ -13,32 +13,57 @@ import {
 
 interface StudentModeProps {
   defaultPassphrase: string;
+  adminPassword: string;
   defaultPort: number;
+  initialMachineName: string;
+  initialStudentName: string;
+  initialTeacherIp: string;
+  onSaveStudentPrefs: (prefs: {
+    machine_name: string;
+    student_name: string;
+    teacher_ip: string;
+  }) => void;
   onBackToTeacher: () => void;
 }
 
 export const StudentMode: React.FC<StudentModeProps> = ({
   defaultPassphrase,
+  adminPassword,
   defaultPort,
+  initialMachineName,
+  initialStudentName,
+  initialTeacherIp,
+  onSaveStudentPrefs,
   onBackToTeacher,
 }) => {
-  const [teacherIp, setTeacherIp] = useState("");
-  const [machineName, setMachineName] = useState("MAY-01");
-  const [studentName, setStudentName] = useState("Nguyễn Minh Anh");
+  const [teacherIp, setTeacherIp] = useState(initialTeacherIp);
+  const [machineName, setMachineName] = useState(initialMachineName || "MAY-01");
+  const [studentName, setStudentName] = useState(initialStudentName || "");
   const [passphrase, setPassphrase] = useState(defaultPassphrase);
   const [running, setRunning] = useState(false);
   const [connected, setConnected] = useState(false);
+  const [connectedTarget, setConnectedTarget] = useState<string | null>(null);
   const [locked, setLocked] = useState(false);
   const [handRaised, setHandRaised] = useState(false);
   const [broadcastImg, setBroadcastImg] = useState<string | null>(null);
   const [teacherMsg, setTeacherMsg] = useState<string | null>(null);
 
+  // Password gate modal (protects switching to Teacher mode or disconnecting)
+  const [authModal, setAuthModal] = useState<null | "teacher" | "disconnect">(null);
+  const [pwdInput, setPwdInput] = useState("");
+  const [pwdError, setPwdError] = useState<string | null>(null);
+
   useEffect(() => {
     const cleanups: Array<() => void> = [];
     (async () => {
       cleanups.push(
-        await listenEvent<{ connected: boolean }>("student-status", (s) => {
+        await listenEvent<{ connected: boolean; target?: string }>("student-status", (s) => {
           setConnected(s.connected);
+          if (s.connected && s.target) {
+            setConnectedTarget(s.target);
+          } else if (!s.connected) {
+            setConnectedTarget(null);
+          }
         })
       );
       cleanups.push(
@@ -66,22 +91,51 @@ export const StudentMode: React.FC<StudentModeProps> = ({
     return () => cleanups.forEach((fn) => fn());
   }, []);
 
-  const handleToggleConnect = async () => {
+  const handleConnect = async () => {
     if (running) {
+      // Require admin password to disconnect once connected
+      setAuthModal("disconnect");
+      setPwdInput("");
+      setPwdError(null);
+      return;
+    }
+    onSaveStudentPrefs({
+      machine_name: machineName.trim() || "MAY-01",
+      student_name: studentName.trim(),
+      teacher_ip: teacherIp.trim(),
+    });
+    await startStudentAgent({
+      teacherIp: teacherIp.trim(),
+      port: defaultPort,
+      passphrase,
+      machineName: machineName.trim() || "MAY-01",
+      studentName: studentName.trim(),
+    });
+    setRunning(true);
+  };
+
+  const verifyAdminAction = async () => {
+    const expected = adminPassword || defaultPassphrase;
+    if (pwdInput !== expected) {
+      setPwdError("Sai mật khẩu giáo viên! Vui lòng thử lại.");
+      return;
+    }
+    const action = authModal;
+    setAuthModal(null);
+    setPwdInput("");
+    setPwdError(null);
+
+    if (action === "disconnect") {
       await stopStudentAgent();
       setRunning(false);
       setConnected(false);
+      setConnectedTarget(null);
       setBroadcastImg(null);
-      return;
+    } else if (action === "teacher") {
+      await stopStudentAgent();
+      setRunning(false);
+      onBackToTeacher();
     }
-    await startStudentAgent({
-      teacherIp,
-      port: defaultPort,
-      passphrase,
-      machineName,
-      studentName,
-    });
-    setRunning(true);
   };
 
   const handleRaiseHand = async () => {
@@ -129,10 +183,15 @@ export const StudentMode: React.FC<StudentModeProps> = ({
           <Logo size={40} subtitle="Chế độ Máy Học Sinh" />
           <button
             type="button"
-            onClick={onBackToTeacher}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            onClick={() => {
+              setAuthModal("teacher");
+              setPwdInput("");
+              setPwdError(null);
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-700"
+            title="Cần mật khẩu giáo viên để chuyển chế độ"
           >
-            <ArrowLeft className="w-3.5 h-3.5" /> Về Giáo viên
+            <KeyRound className="w-3.5 h-3.5 text-amber-500" /> Về Giáo viên
           </button>
         </div>
 
@@ -151,7 +210,7 @@ export const StudentMode: React.FC<StudentModeProps> = ({
               value={machineName}
               onChange={(e) => setMachineName(e.target.value)}
               disabled={running}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
             />
           </div>
           <div>
@@ -161,8 +220,9 @@ export const StudentMode: React.FC<StudentModeProps> = ({
             <input
               value={studentName}
               onChange={(e) => setStudentName(e.target.value)}
+              placeholder="Nhập họ tên của em..."
               disabled={running}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -175,7 +235,7 @@ export const StudentMode: React.FC<StudentModeProps> = ({
                 onChange={(e) => setTeacherIp(e.target.value)}
                 placeholder="Tự động trong LAN"
                 disabled={running}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
               />
             </div>
             <div>
@@ -187,7 +247,7 @@ export const StudentMode: React.FC<StudentModeProps> = ({
                 value={passphrase}
                 onChange={(e) => setPassphrase(e.target.value)}
                 disabled={running}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
               />
             </div>
           </div>
@@ -196,7 +256,7 @@ export const StudentMode: React.FC<StudentModeProps> = ({
         <div className="flex items-center gap-2.5 pt-1">
           <button
             type="button"
-            onClick={handleToggleConnect}
+            onClick={handleConnect}
             className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-all ${
               running
                 ? "bg-rose-600 hover:bg-rose-700 text-white"
@@ -204,7 +264,7 @@ export const StudentMode: React.FC<StudentModeProps> = ({
             }`}
           >
             {running ? <PlugZap className="w-4 h-4" /> : <Plug className="w-4 h-4" />}
-            {running ? (connected ? "Ngắt kết nối" : "Đang tìm máy GV...") : "Kết nối lớp học"}
+            {running ? (connected ? "Ngắt kết nối (GV)" : "Đang tìm máy GV...") : "Kết nối lớp học"}
           </button>
 
           <button
@@ -225,11 +285,76 @@ export const StudentMode: React.FC<StudentModeProps> = ({
         <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500">
           <span className="flex items-center gap-1.5">
             <Monitor className="w-3.5 h-3.5" />
-            {connected ? "Đã kết nối phòng máy" : "Chưa kết nối"}
+            {connected
+              ? `Đã kết nối (${connectedTarget ?? "LAN"})`
+              : running
+              ? "Đang dò máy giáo viên trong LAN..."
+              : "Chưa kết nối"}
           </span>
           <span>© 2026 thanhpv</span>
         </div>
       </div>
+
+      {/* Password Gate Modal */}
+      {authModal && (
+        <div
+          onClick={() => setAuthModal(null)}
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center">
+                <ShieldAlert className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-bold text-sm">Xác nhận mật khẩu Giáo viên</h3>
+                <p className="text-[11px] text-slate-500">
+                  {authModal === "teacher"
+                    ? "Nhập mật khẩu để chuyển sang giao diện Giáo viên"
+                    : "Nhập mật khẩu để ngắt kết nối máy học sinh"}
+                </p>
+              </div>
+            </div>
+
+            <input
+              type="password"
+              autoFocus
+              value={pwdInput}
+              onChange={(e) => {
+                setPwdInput(e.target.value);
+                setPwdError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") verifyAdminAction();
+              }}
+              placeholder="Nhập mật khẩu quản trị..."
+              className="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:ring-2 focus:ring-blue-500"
+            />
+
+            {pwdError && <p className="text-xs text-rose-600 font-medium">{pwdError}</p>}
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAuthModal(null)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={verifyAdminAction}
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white"
+              >
+                Xác nhận
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

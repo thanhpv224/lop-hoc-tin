@@ -9,9 +9,14 @@ import { check } from "@tauri-apps/plugin-updater";
 import type { StudentInfo, SystemInfo } from "../types";
 
 export interface AppConfig {
+  role: "teacher" | "student";
   teacher_name: string;
   port: number;
   passphrase: string;
+  admin_password: string;
+  machine_name: string;
+  student_name: string;
+  teacher_ip: string;
   broadcast_fps: number;
   broadcast_width: number;
 }
@@ -119,14 +124,24 @@ export async function studentRaiseHand(on: boolean): Promise<void> {
 export async function loadAppConfig(): Promise<AppConfig> {
   if (!isTauriRuntime()) {
     return {
+      role: "teacher",
       teacher_name: "Phòng Tin Học 01",
       port: 5600,
       passphrase: "LopHocTin@2026",
+      admin_password: "LopHocTin@2026",
+      machine_name: "MAY-01",
+      student_name: "",
+      teacher_ip: "",
       broadcast_fps: 15,
       broadcast_width: 1280,
     };
   }
   return invoke<AppConfig>("load_config");
+}
+
+export async function openLanFirewall(port: number): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("open_lan_firewall", { port });
 }
 
 export async function saveAppConfig(cfg: AppConfig): Promise<void> {

@@ -1,6 +1,6 @@
 [package]
 name = "lop-hoc-tin"
-version = "1.0.0"
+version = "1.1.0"
 description = "Lớp Học Tin - Phần mềm quản lý phòng máy & giảng dạy Tin học hiện đại"
 authors = ["thanhpv"]
 edition = "2021"

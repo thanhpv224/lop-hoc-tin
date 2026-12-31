@@ -7,11 +7,35 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
 
+fn default_role() -> String {
+    "teacher".to_string()
+}
+
+fn default_machine_name() -> String {
+    std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .unwrap_or_else(|_| "MAY-01".to_string())
+}
+
+fn default_admin_password() -> String {
+    "LopHocTin@2026".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
+    #[serde(default = "default_role")]
+    pub role: String,
     pub teacher_name: String,
     pub port: u16,
     pub passphrase: String,
+    #[serde(default = "default_admin_password")]
+    pub admin_password: String,
+    #[serde(default = "default_machine_name")]
+    pub machine_name: String,
+    #[serde(default)]
+    pub student_name: String,
+    #[serde(default)]
+    pub teacher_ip: String,
     pub broadcast_fps: u64,
     pub broadcast_width: u32,
 }
@@ -19,9 +43,14 @@ pub struct AppConfig {
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
+            role: default_role(),
             teacher_name: "Phòng Tin Học 01".to_string(),
             port: DEFAULT_TCP_PORT,
             passphrase: "LopHocTin@2026".to_string(),
+            admin_password: default_admin_password(),
+            machine_name: default_machine_name(),
+            student_name: String::new(),
+            teacher_ip: String::new(),
             broadcast_fps: 15,
             broadcast_width: 1280,
         }

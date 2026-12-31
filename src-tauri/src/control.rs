@@ -110,3 +110,57 @@ pub fn send_wol(mac: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     Ok(())
 }
+
+/// Opens Windows Firewall inbound rules for Lớp Học Tin LAN ports (TCP 5600 & UDP 5601).
+pub fn open_lan_firewall(tcp_port: u16, udp_port: u16) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let _ = Command::new("netsh")
+            .args(["advfirewall", "firewall", "delete", "rule", "name=LopHocTin_TCP"])
+            .output();
+        let _ = Command::new("netsh")
+            .args(["advfirewall", "firewall", "delete", "rule", "name=LopHocTin_UDP"])
+            .output();
+
+        let tcp = Command::new("netsh")
+            .args([
+                "advfirewall",
+                "firewall",
+                "add",
+                "rule",
+                "name=LopHocTin_TCP",
+                "dir=in",
+                "action=allow",
+                "protocol=TCP",
+                &format!("localport={tcp_port}"),
+                "profile=any",
+            ])
+            .status()
+            .map_err(|e| e.to_string())?;
+
+        let udp = Command::new("netsh")
+            .args([
+                "advfirewall",
+                "firewall",
+                "add",
+                "rule",
+                "name=LopHocTin_UDP",
+                "dir=in",
+                "action=allow",
+                "protocol=UDP",
+                &format!("localport={udp_port}"),
+                "profile=any",
+            ])
+            .status()
+            .map_err(|e| e.to_string())?;
+
+        if !tcp.success() || !udp.success() {
+            return Err("Cần chạy Lớp Học Tin với quyền Administrator để mở Firewall Windows.".to_string());
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (tcp_port, udp_port);
+    }
+    Ok(())
+}
