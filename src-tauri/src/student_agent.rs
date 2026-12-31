@@ -113,7 +113,7 @@ impl StudentAgent {
                     }
                 });
 
-                // Adaptive thumbnail (480px q70), HD zoom (1440px q82), and Fast Remote Control (1280px q76 ~8 FPS)
+                // Adaptive thumbnail (480px q72), HD zoom (1920px q90), and Sharp Remote Control (1920px q90 ~7 FPS)
                 let t_tx = tx.clone();
                 let t_running = running.clone();
                 let hd_mode = Arc::new(AtomicBool::new(false));
@@ -125,9 +125,10 @@ impl StudentAgent {
                         if t_hd.load(Ordering::Relaxed) {
                             let is_fast = t_fast.load(Ordering::Relaxed);
                             let (w, q, delay_ms) = if is_fast {
-                                (1280u32, 76u8, 120u64)
+                                // Native Full HD 1920px + JPEG quality 90 for crystal-clear remote control text & icons
+                                (1920u32, 90u8, 140u64)
                             } else {
-                                (1440u32, 82u8, 400u64)
+                                (1920u32, 90u8, 350u64)
                             };
                             if let Ok(Ok(jpg)) =
                                 tokio::task::spawn_blocking(move || capture_jpeg(w, q)).await

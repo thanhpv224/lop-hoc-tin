@@ -52,8 +52,8 @@ export const Logo: React.FC<LogoProps> = ({
       </div>
 
       {showText && (
-        <div className="leading-tight">
-          <div className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-white">
+        <div className="leading-tight whitespace-nowrap">
+          <div className="text-[14px] font-bold tracking-tight text-slate-900 dark:text-white">
             Lớp Học Tin
           </div>
           {subtitle && (

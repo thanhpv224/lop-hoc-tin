@@ -21,9 +21,15 @@ pub fn capture_jpeg(target_width: u32, quality: u8) -> Result<Vec<u8>, String> {
         .map_err(|e| format!("Lỗi chụp màn hình: {e}"))?;
 
     let dyn_img = DynamicImage::ImageRgba8(rgba);
-    let resized = if dyn_img.width() > target_width {
+    let resized = if target_width > 0 && dyn_img.width() > target_width {
         let new_h = (dyn_img.height() as u64 * target_width as u64 / dyn_img.width() as u64) as u32;
-        dyn_img.resize_exact(target_width, new_h.max(1), FilterType::Triangle)
+        // Use sharper CatmullRom filter for HD/Remote Control captures so desktop text stays crisp
+        let filter = if target_width >= 1280 {
+            FilterType::CatmullRom
+        } else {
+            FilterType::Triangle
+        };
+        dyn_img.resize_exact(target_width, new_h.max(1), filter)
     } else {
         dyn_img
     };

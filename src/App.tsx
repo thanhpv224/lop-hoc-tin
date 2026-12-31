@@ -102,14 +102,14 @@ const RibbonBtn: React.FC<RibbonBtnProps> = ({
   <button
     type="button"
     onClick={onClick}
-    className={`flex flex-col items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg min-w-[66px] transition-all text-center ${
+    className={`flex flex-col items-center justify-start gap-0.5 px-1.5 py-1 rounded-lg min-w-[50px] max-w-[66px] transition-all text-center ${
       active
         ? "bg-blue-100 dark:bg-blue-900/60 ring-1 ring-blue-500/40"
         : "hover:bg-slate-100 dark:hover:bg-slate-800/80"
     }`}
   >
-    <Icon className={`w-5 h-5 flex-shrink-0 ${colorClass}`} />
-    <span className="text-[11px] leading-tight font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
+    <Icon className={`w-[18px] h-[18px] flex-shrink-0 ${colorClass}`} />
+    <span className="text-[10.5px] leading-[1.15] font-medium text-slate-700 dark:text-slate-200 line-clamp-2">
       {label}
     </span>
   </button>
@@ -838,14 +838,14 @@ export function App() {
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       {/* 1. EXCEL-STYLE TOP TAB BAR & AUTHOR BANNER */}
-      <div className="flex-shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 pt-1.5 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <div className="pb-1.5 pr-2">
-            <Logo size={26} showText={true} subtitle="" />
+      <div className="flex-shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-2.5 pt-1 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <div className="pb-1 pr-1.5 flex-shrink-0">
+            <Logo size={24} showText={true} subtitle="" />
           </div>
 
-          {/* Excel-style Ribbon Tabs */}
-          <nav className="flex items-end gap-0.5 text-xs font-bold">
+          {/* Excel-style Ribbon Tabs (single-line compact) */}
+          <nav className="flex items-end gap-0.5 text-[11.5px] font-bold whitespace-nowrap">
             {[
               { id: "monitor" as RibbonTab, label: "Giám sát & Điều khiển" },
               { id: "learning" as RibbonTab, label: "Học tập & Thi" },
@@ -856,7 +856,7 @@ export function App() {
                 key={t.id}
                 type="button"
                 onClick={() => setRibbonTab(t.id)}
-                className={`px-3.5 py-2 rounded-t-xl border-b-2 transition-all ${
+                className={`px-2.5 py-1.5 rounded-t-lg border-b-2 transition-all ${
                   ribbonTab === t.id
                     ? "border-blue-600 text-blue-700 dark:text-cyan-400 bg-slate-50 dark:bg-slate-800/70"
                     : "border-transparent text-slate-600 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-slate-800/40"
@@ -872,7 +872,7 @@ export function App() {
                 setSettingsTab("lab");
                 setSettingsOpen(true);
               }}
-              className="px-3 py-2 rounded-t-xl border-b-2 border-transparent text-slate-600 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-slate-800/40 flex items-center gap-1"
+              className="px-2.5 py-1.5 rounded-t-lg border-b-2 border-transparent text-slate-600 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-slate-800/40 flex items-center gap-1"
             >
               <Settings className="w-3.5 h-3.5" /> Cài đặt
             </button>
@@ -880,23 +880,20 @@ export function App() {
             <button
               type="button"
               onClick={() => setHelpOpen(true)}
-              className="px-3 py-2 rounded-t-xl border-b-2 border-transparent text-blue-700 dark:text-cyan-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 flex items-center gap-1"
+              className="px-2.5 py-1.5 rounded-t-lg border-b-2 border-transparent text-blue-700 dark:text-cyan-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 flex items-center gap-1"
             >
               <HelpCircle className="w-3.5 h-3.5" /> Trợ giúp (F1)
             </button>
           </nav>
         </div>
 
-        {/* Author Info & Theme */}
-        <div className="flex items-center gap-2.5 pb-1.5">
-          <div className="hidden xl:block text-[11px] font-bold text-blue-800 dark:text-cyan-300">
-            Tác giả: Phạm Văn Thành • SĐT/Zalo: 0962999920 • Đơn vị CT: Cty CP Mía Đường Lam Sơn
-          </div>
+        {/* Theme Toggle */}
+        <div className="flex items-center gap-1.5 pb-1 flex-shrink-0">
           <button
             type="button"
             onClick={() => setDark((d) => !d)}
             title="Đổi giao diện Sáng / Tối"
-            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+            className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
           >
             {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
@@ -904,12 +901,12 @@ export function App() {
       </div>
 
       {/* 2. COMPACT EXCEL-STYLE RIBBON CONTENT */}
-      <div className="flex-shrink-0 bg-slate-50/90 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 px-3 py-1.5 overflow-x-auto">
+      <div className="flex-shrink-0 bg-slate-50/90 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 px-2.5 py-1 overflow-x-auto">
         {ribbonTab === "monitor" && (
-          <div className="flex items-stretch gap-2 min-w-max">
+          <div className="flex items-stretch gap-1.5 min-w-max">
             {/* Group: Giám sát */}
-            <div className="flex flex-col justify-between pr-2.5 border-r border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-0.5">
+            <div className="flex flex-col justify-between pr-1.5 border-r border-slate-200 dark:border-slate-800">
+              <div className="flex items-start gap-0.5">
                 <RibbonBtn
                   icon={Eye}
                   label="Giám sát"
@@ -951,8 +948,8 @@ export function App() {
             </div>
 
             {/* Group: Điều khiển */}
-            <div className="flex flex-col justify-between pr-2.5 border-r border-slate-200 dark:border-slate-800">
-              <div className="flex items-center gap-0.5">
+            <div className="flex flex-col justify-between pr-1.5 border-r border-slate-200 dark:border-slate-800">
+              <div className="flex items-start gap-0.5">
                 <RibbonBtn icon={Lock} label="Khóa máy" colorClass="text-teal-700 dark:text-teal-400" onClick={() => handleLock(true)} />
                 <RibbonBtn icon={Unlock} label="Mở khóa" colorClass="text-teal-700 dark:text-teal-400" onClick={() => handleLock(false)} />
                 <RibbonBtn icon={KeyboardOff} label="Khóa chuột phím" colorClass="text-orange-600 dark:text-orange-400" onClick={() => handleInputLock(true)} />
@@ -970,7 +967,7 @@ export function App() {
 
             {/* Group: Nguồn máy */}
             <div className="flex flex-col justify-between">
-              <div className="flex items-center gap-0.5">
+              <div className="flex items-start gap-0.5">
                 <RibbonBtn icon={Zap} label="Bật máy (LAN)" colorClass="text-amber-600 dark:text-amber-400" onClick={() => setWolOpen(true)} />
                 <RibbonBtn icon={Power} label="Tắt máy" colorClass="text-rose-600 dark:text-rose-400" onClick={() => handlePower(false)} />
                 <RibbonBtn icon={RefreshCw} label="Khởi động lại" colorClass="text-rose-600 dark:text-rose-400" onClick={() => handlePower(true)} />
@@ -1934,10 +1931,10 @@ export function App() {
                   {zoomStudent.machine_name}
                   <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 text-[10px] font-bold">
                     {remoteControlOn
-                      ? "🟢 Đang điều khiển chuột & phím"
+                      ? "🟢 Đang điều khiển (Full HD 1080p)"
                       : zoomHdFrame
-                      ? "HD 1440p Sắc nét"
-                      : "Đang tải HD..."}
+                      ? "Full HD 1080p Sắc nét"
+                      : "Đang tải Full HD..."}
                   </span>
                 </h3>
                 <p className="text-xs text-slate-500">
@@ -2007,9 +2004,7 @@ export function App() {
                   draggable={false}
                   src={`data:image/jpeg;base64,${zoomHdFrame || zoomStudent.thumbnail_b64}`}
                   alt={zoomStudent.machine_name}
-                  className={`w-full h-full object-contain ${
-                    remoteControlOn ? "cursor-crosshair" : "cursor-default"
-                  }`}
+                  className="w-full h-full object-contain cursor-default"
                   onContextMenu={(e) => {
                     if (remoteControlOn) e.preventDefault();
                   }}
