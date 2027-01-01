@@ -243,10 +243,7 @@ export const WebAppPolicyModal: React.FC<Props> = ({
   const allowedKey: keyof WebAppPolicyState = tab === "web" ? "allowedWebs" : "allowedApps";
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 bg-black/55 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-    >
+    <div className="fixed inset-0 bg-black/55 backdrop-blur-sm z-50 flex items-center justify-center p-4">
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-3xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden"

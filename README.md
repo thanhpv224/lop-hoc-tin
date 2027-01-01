@@ -1,4 +1,4 @@
-# Lớp Học Tin (v3.0.3)
+# Lớp Học Tin (v3.0.4)
 
 **Phần mềm quản lý phòng máy & giảng dạy Tin học mạng LAN hiện đại**  
 Tác giả: **Phạm Văn Thành (`thanhpv`)** • SĐT/Zalo: **0962999920** • Đơn vị công tác: **Cty CP Mía Đường Lam Sơn**  
@@ -21,7 +21,7 @@ Bản quyền © 2026 Phạm Văn Thành (`thanhpv`). Phần mềm cung cấp **
 
 ---
 
-## Danh sách tính năng đầy đủ (v3.0.3)
+## Danh sách tính năng đầy đủ (v3.0.4)
 
 ### 1. Giám sát & Điều khiển phòng máy
 - **Giám sát trực tiếp thông minh:** Lưới màn hình thu nhỏ toàn phòng máy, **hiển thị trực tiếp tên ứng dụng học sinh đang mở** (Word, Excel, Chrome, Scratch, Paint...) ngay trên từng thẻ máy, 3 nút biểu tượng thao tác nhanh (Nhắn tin / Khóa chuột phím / Mở chuột phím), tùy chỉnh cỡ thẻ, tìm kiếm nhanh, **chụp ảnh minh chứng Full HD** lưu về `Desktop\MinhChung_LopHocTin`, và cảnh báo bằng âm thanh khi có máy bị ngắt kết nối đột ngột.

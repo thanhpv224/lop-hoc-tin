@@ -1139,10 +1139,7 @@ export const StudentMode: React.FC<StudentModeProps> = ({
 
       {/* Connection Settings Modal (Protected for Teacher) */}
       {showConnConfig && (
-        <div
-          onClick={() => setShowConnConfig(false)}
-          className="fixed inset-0 bg-black/55 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-        >
+        <div className="fixed inset-0 bg-black/55 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xl"
@@ -1226,10 +1223,7 @@ export const StudentMode: React.FC<StudentModeProps> = ({
 
       {/* Hardware Issue Report Modal */}
       {issueModalOpen && (
-        <div
-          onClick={() => setIssueModalOpen(false)}
-          className="fixed inset-0 bg-black/55 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-        >
+        <div className="fixed inset-0 bg-black/55 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xl"
@@ -1289,10 +1283,7 @@ export const StudentMode: React.FC<StudentModeProps> = ({
 
       {/* Password Gate Modal */}
       {authModal && (
-        <div
-          onClick={() => setAuthModal(null)}
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-        >
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xl"

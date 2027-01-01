@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Phạm Văn Thành (thanhpv). All rights reserved.
 // Project: Lớp Học Tin — AI Lesson Planner (CV 5512) + Word/PowerPoint Exporter
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ExternalLink,
   Eye,
@@ -52,14 +52,40 @@ export const LessonAiModal: React.FC<LessonAiModalProps> = ({
 }) => {
   const [apiKey, setApiKey] = useState(initialKey);
   const [model, setModel] = useState(initialModel || "gemini-2.5-flash");
-  const [grade, setGrade] = useState("Lớp 6 (THCS)");
-  const [book, setBook] = useState("Kết nối tri thức với cuộc sống");
-  const [lessonName, setLessonName] = useState("Bài 1: Thông tin và dữ liệu");
-  const [periods, setPeriods] = useState("2 tiết");
-  const [extra, setExtra] = useState("Tích hợp hoạt động thực hành trên máy tính và câu hỏi khởi động hấp dẫn.");
+  const savedDraft = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("lht_lesson_ai_draft_v1") || "{}") as Record<
+        string,
+        string
+      >;
+    } catch {
+      return {} as Record<string, string>;
+    }
+  })();
+  const [grade, setGrade] = useState(savedDraft.grade || "Lớp 6 (THCS)");
+  const [book, setBook] = useState(savedDraft.book || "Kết nối tri thức với cuộc sống");
+  const [lessonName, setLessonName] = useState(
+    savedDraft.lessonName || "Bài 1: Thông tin và dữ liệu"
+  );
+  const [periods, setPeriods] = useState(savedDraft.periods || "2 tiết");
+  const [extra, setExtra] = useState(
+    savedDraft.extra ||
+      "Tích hợp hoạt động thực hành trên máy tính và câu hỏi khởi động hấp dẫn."
+  );
 
   const [busy, setBusy] = useState(false);
-  const [resultText, setResultText] = useState("");
+  const [resultText, setResultText] = useState(savedDraft.resultText || "");
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "lht_lesson_ai_draft_v1",
+        JSON.stringify({ grade, book, lessonName, periods, extra, resultText })
+      );
+    } catch {
+      // ignore
+    }
+  }, [grade, book, lessonName, periods, extra, resultText]);
   const [error, setError] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
   const [showApiGuide, setShowApiGuide] = useState(false);
@@ -190,10 +216,7 @@ IV. HƯỚNG DẪN TỰ HỌC VÀ ĐÁNH GIÁ`;
   };
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-    >
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-5xl h-[86vh] rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden"

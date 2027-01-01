@@ -1998,10 +1998,7 @@ export function App() {
 
       {/* SEPARATE DEDICATED MODALS: Phòng máy | Sơ đồ phòng máy | Cập nhật & Tác giả */}
       {settingsOpen && (
-        <div
-          onClick={() => setSettingsOpen(false)}
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-        >
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div
             onClick={(e) => e.stopPropagation()}
             className={`w-full ${
@@ -2462,10 +2459,7 @@ export function App() {
 
       {/* TÀI LIỆU - BÀI TẬP: Collect Work Modal */}
       {collectModalOpen && (
-        <div
-          onClick={() => setCollectModalOpen(false)}
-          className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-        >
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 p-5 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800"
@@ -2540,10 +2534,7 @@ export function App() {
 
       {/* SHARP HD ZOOM & REMOTE CONTROL STUDENT MODAL */}
       {zoomStudent && (
-        <div
-          onClick={() => void closeStudentZoom()}
-          className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-        >
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-6xl rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xl"
@@ -2715,13 +2706,7 @@ export function App() {
 
       {/* Send Message Modal */}
       {msgModalOpen && (
-        <div
-          onClick={() => {
-            setMsgModalOpen(false);
-            setMsgTargetStudent(null);
-          }}
-          className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-        >
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 p-5 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800"
@@ -2869,10 +2854,7 @@ export function App() {
 
       {/* Practice Timer & Pinned Links Modal */}
       {timerModalOpen && (
-        <div
-          onClick={() => setTimerModalOpen(false)}
-          className="fixed inset-0 bg-black/55 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-        >
+        <div className="fixed inset-0 bg-black/55 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 p-5 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800"
@@ -3021,10 +3003,7 @@ export function App() {
 
       {/* Award Star Modal */}
       {starModalOpen && (
-        <div
-          onClick={() => setStarModalOpen(false)}
-          className="fixed inset-0 bg-black/55 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-        >
+        <div className="fixed inset-0 bg-black/55 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 p-5 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800"
@@ -3095,10 +3074,7 @@ export function App() {
 
       {/* Student Inbox (Chat & Hardware Issues) Modal */}
       {inboxOpen && (
-        <div
-          onClick={() => setInboxOpen(false)}
-          className="fixed inset-0 bg-black/55 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-        >
+        <div className="fixed inset-0 bg-black/55 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-2xl max-h-[82vh] flex flex-col rounded-3xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden"

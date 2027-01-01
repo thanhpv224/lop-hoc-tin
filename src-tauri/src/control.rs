@@ -856,7 +856,7 @@ pub fn install_student_autostart() -> Result<(), String> {
             }
         };
 
-        let task_ok = try_register_task("HighestAvailable") || try_register_task("LeastPrivilege");
+        let task_ok = try_register_task("LeastPrivilege");
 
         if !reg_ok && !task_ok {
             return Err("Không thể đăng ký tự khởi động cùng Windows.".to_string());
