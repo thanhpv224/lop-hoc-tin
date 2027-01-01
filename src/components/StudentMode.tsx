@@ -29,6 +29,7 @@ import {
   X,
 } from "lucide-react";
 import { Logo } from "./Logo";
+import { PickerStage, type PickerPayload } from "./PickerStage";
 import {
   StudentActivityOverlay,
   type ExamPayload,
@@ -140,6 +141,16 @@ export const StudentMode: React.FC<StudentModeProps> = ({
   const [broadcastImg, setBroadcastImg] = useState<string | null>(null);
   const [activeExam, setActiveExam] = useState<ExamPayload | null>(null);
   const [activeGame, setActiveGame] = useState<GamePayload | null>(null);
+  const [activePicker, setActivePicker] = useState<PickerPayload | null>(null);
+  const [activeCheckin, setActiveCheckin] = useState<{
+    className: string;
+    shift: string;
+    teacherName: string;
+    lessonTitle: string;
+  } | null>(null);
+  const [checkinNameInput, setCheckinNameInput] = useState(initialStudentName || "");
+  const [checkinNoteInput, setCheckinNoteInput] = useState("");
+  const [checkinDone, setCheckinDone] = useState(false);
   const [studentLicense, setStudentLicense] = useState<LicenseStatus | null>(null);
 
   // Modern Student Dashboard states
@@ -375,6 +386,39 @@ export const StudentMode: React.FC<StudentModeProps> = ({
         })
       );
       cleanups.push(
+        await listenEvent<PickerPayload>("student-picker-start", (payload) => {
+          setActivePicker(payload);
+        })
+      );
+      cleanups.push(
+        await listenEvent("student-picker-stop", () => {
+          setActivePicker(null);
+        })
+      );
+      cleanups.push(
+        await listenEvent<{
+          className?: string;
+          shift?: string;
+          teacherName?: string;
+          lessonTitle?: string;
+        }>("student-checkin-start", (ev) => {
+          playSoftChime();
+          setCheckinDone(false);
+          setCheckinNoteInput("");
+          setActiveCheckin({
+            className: ev.className || "",
+            shift: ev.shift || "Cả lớp",
+            teacherName: ev.teacherName || "Giáo viên",
+            lessonTitle: ev.lessonTitle || "Thực hành Tin học",
+          });
+        })
+      );
+      cleanups.push(
+        await listenEvent("student-checkin-stop", () => {
+          setActiveCheckin(null);
+        })
+      );
+      cleanups.push(
         await listenEvent("student-online-update", async () => {
           try {
             await studentSendEvent("update_status", {
@@ -568,6 +612,117 @@ export const StudentMode: React.FC<StudentModeProps> = ({
     const s = sec % 60;
     return `${m < 10 ? "0" : ""}${m}:${s < 10 ? "0" : ""}${s}`;
   };
+
+  // Fullscreen Student Check-in Overlay (Điểm danh trên máy học sinh)
+  if (activeCheckin) {
+    return (
+      <div className="fixed inset-0 bg-gradient-to-br from-blue-950 via-indigo-950 to-slate-950 text-white flex items-center justify-center p-6 z-50">
+        <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-5">
+          <div className="text-center space-y-1.5">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center">
+              <CheckCircle2 className="w-8 h-8" />
+            </div>
+            <h2 className="text-lg font-extrabold">Phiếu Điểm Danh Đầu Giờ</h2>
+            <p className="text-xs text-slate-500">
+              Lớp <strong>{activeCheckin.className}</strong> ({activeCheckin.shift}) • GV:{" "}
+              <strong>{activeCheckin.teacherName}</strong>
+            </p>
+            <div className="text-xs font-semibold text-blue-600 dark:text-cyan-400">
+              {activeCheckin.lessonTitle}
+            </div>
+          </div>
+
+          {checkinDone ? (
+            <div className="p-5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-center space-y-2">
+              <div className="text-emerald-700 dark:text-emerald-300 font-extrabold text-sm">
+                ✓ Em đã điểm danh thành công!
+              </div>
+              <p className="text-xs text-slate-500">
+                Thông tin có mặt đã được gửi về Máy Giáo Viên.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveCheckin(null)}
+                className="mt-2 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+              >
+                Quay về màn hình thực hành
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  Họ và tên của em (Máy {machineName})
+                </label>
+                <input
+                  autoFocus
+                  value={checkinNameInput}
+                  onChange={(e) => setCheckinNameInput(e.target.value)}
+                  placeholder="Nhập họ tên của em..."
+                  className="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  Ghi chú thêm (nếu ngồi chung máy hoặc cần báo GV)
+                </label>
+                <input
+                  value={checkinNoteInput}
+                  onChange={(e) => setCheckinNoteInput(e.target.value)}
+                  placeholder="VD: Ngồi chung máy với bạn Bình (không bắt buộc)"
+                  className="w-full px-3.5 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  const finalName = checkinNameInput.trim() || studentName || machineName;
+                  if (checkinNameInput.trim()) {
+                    setStudentName(checkinNameInput.trim());
+                  }
+                  await studentSendEvent("student_checkin", {
+                    student_name: finalName,
+                    note: checkinNoteInput.trim(),
+                  });
+                  setCheckinDone(true);
+                  const time = new Date().toLocaleTimeString("vi-VN", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  });
+                  setChatHistory((prev) => [
+                    ...prev,
+                    {
+                      id: `ck_${Date.now()}`,
+                      from: "system",
+                      text: `✓ Em (${finalName}) đã điểm danh có mặt lúc ${time}.`,
+                      time,
+                    },
+                  ]);
+                }}
+                className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2"
+              >
+                <CheckCircle2 className="w-5 h-5" /> XÁC NHẬN CÓ MẶT (ĐIỂM DANH)
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // Fullscreen Synchronized Random Picker Overlay
+  if (activePicker) {
+    return (
+      <div className="fixed inset-0 bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-950 text-white flex flex-col items-center justify-center p-6 z-50">
+        <div className="w-full max-w-3xl flex flex-col items-center gap-5">
+          <div className="px-4 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs font-bold tracking-wide text-cyan-200">
+            🎲 LỚP HỌC TIN • GỌI NGẪU NHIÊN TRỰC TIẾP TỪ GIÁO VIÊN
+          </div>
+          <PickerStage payload={activePicker} localMachineName={machineName} />
+        </div>
+      </div>
+    );
+  }
 
   // Fullscreen Exam or Game Activity
   if (activeExam || activeGame) {

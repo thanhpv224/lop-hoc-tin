@@ -1,4 +1,4 @@
-# Lớp Học Tin (v2.2.8)
+# Lớp Học Tin (v2.2.9)
 
 **Phần mềm quản lý phòng máy & giảng dạy Tin học mạng LAN hiện đại**  
 Tác giả: **Phạm Văn Thành (`thanhpv`)** • SĐT/Zalo: **0962999920** • Đơn vị công tác: **Cty CP Mía Đường Lam Sơn**  
@@ -21,7 +21,7 @@ Bản quyền © 2026 Phạm Văn Thành (`thanhpv`). Phần mềm cung cấp **
 
 ---
 
-## Danh sách tính năng đầy đủ (v2.2.8)
+## Danh sách tính năng đầy đủ (v2.2.9)
 
 ### 1. Giám sát & Điều khiển phòng máy
 - **Giám sát trực tiếp:** Lưới màn hình thu nhỏ toàn phòng máy, tùy chỉnh cỡ thẻ, tìm kiếm nhanh theo tên máy / họ tên học sinh / IP, cảnh báo ngay bằng âm thanh khi có máy học sinh bị ngắt kết nối đột ngột.
@@ -33,12 +33,12 @@ Bản quyền © 2026 Phạm Văn Thành (`thanhpv`). Phần mềm cung cấp **
 - **Chặn/Mở Internet & Chặn Web/App (Game):**
   - Ngắt Internet toàn cục nhưng vẫn giữ mạng LAN phòng máy.
   - **Chặn Web & App**: có sẵn danh sách mẫu mạng xã hội (`facebook.com`, `tiktok.com`, `youtube.com`...), 13 trang web chơi game online (`poki.com`, `crazygames.com`, `gamevui.vn`, `y8.com`, `roblox.com`...), game/phần mềm PC (`Roblox`, `Minecraft`, `Liên Minh`, `Valorant`, `Steam`, `Garena`, `BlueStacks`, `LDPlayer`, `Zalo`, `Discord`...) và danh sách **Được phép dùng** (`OLM`, `VioEdu`, `Scratch`, `Code.org`, `Word`, `Excel`, `VS Code`...) luôn được bảo vệ ưu tiên.
-- **Điều khiển thiết bị & Nguồn máy:** Tắt/Bật loa, Mở nhanh trang web/ứng dụng, Nhắn tin tức thời, **Bật máy qua mạng LAN (Wake-on-LAN)** tự lưu địa chỉ MAC, Tắt máy / Khởi động lại hàng loạt.
+- **Điều khiển thiết bị & Nguồn máy:** Tắt/Bật loa, **Mở nhanh phần mềm & web** (có sẵn 18 mẫu Office, Chrome/Edge/Firefox, Paint, Notepad, VS Code... và cho phép tự thêm/lưu dùng cho lần sau), Nhắn tin tức thời, **Quả chuông thông báo nhấp nháy** cạnh Trợ giúp khi học sinh gửi tin nhắn/báo lỗi, **Bật máy qua mạng LAN (Wake-on-LAN)** tự lưu địa chỉ MAC, Tắt máy / Khởi động lại hàng loạt.
 
 ### 2. Học tập, Kiểm tra & Tài liệu - Bài Tập
 - **Soạn giáo án AI (Công văn 5512):** Tích hợp Gemini AI soạn giáo án tự động và xuất thẳng tệp **Word (`.docx`)** & **PowerPoint (`.pptx`)** thuần Rust (không cần cài MS Office).
 - **Kiểm tra định kỳ chuẩn Công văn 7991 & Thi LAN:** Quản lý ngân hàng câu hỏi, sinh câu hỏi bằng AI, xuất Đề + Ma trận đặc tả + Đáp án chuẩn CV 7991 (`.docx`), tổ chức **Thi trắc nghiệm LAN trực tiếp** chấm điểm tức thì.
-- **Kho Trò chơi học tập & Tương tác lớp học:** Trò chơi đố vui Tin học LAN có bảng xếp hạng, **Gọi ngẫu nhiên** theo đúng danh sách lớp đang dạy, **Đặt đồng hồ đếm ngược giờ thực hành**, **Ghim liên kết học tập**, **Tặng sao khen thưởng (⭐)** và **Hộp thư Hỏi đáp & Báo lỗi máy** từ học sinh.
+- **Kho Trò chơi học tập & Tương tác lớp học:** Trò chơi đố vui Tin học LAN có bảng xếp hạng, **Gọi ngẫu nhiên 4 kiểu hoạt họa đồng bộ lên toàn bộ màn hình học sinh** (*Vòng quay may mắn*, *Đua tên lửa*, *Máy quay số*, *Lật thẻ bí ẩn*), **Đặt đồng hồ đếm ngược giờ thực hành**, **Ghim liên kết học tập**, **Tặng sao khen thưởng (⭐)** và **Hộp thư Hỏi đáp & Báo lỗi máy** từ học sinh.
 - **Tài liệu - Bài Tập (hỗ trợ chuẩn cả Desktop OneDrive):**
   - **Tạo thư mục HS**: tạo đồng loạt `Desktop\Tài liệu học` và `Desktop\Bài tập HS làm` trên máy học sinh.
   - **Gửi → Tài liệu học**: gửi tệp mã hóa trực tiếp vào `Desktop\Tài liệu học` của học sinh.
@@ -48,7 +48,7 @@ Bản quyền © 2026 Phạm Văn Thành (`thanhpv`). Phần mềm cung cấp **
 - **Nhiều Giáo viên dùng chung 1 phòng máy:** Quản lý danh sách giáo viên, gán lớp phụ trách, chọn nhanh Giáo viên đang trực trên thanh công cụ.
 - **Quản lý Lớp & Nhập nhanh từ Excel/CSV:** Lưu dữ liệu bền vững (có Sao lưu/Khôi phục `.json`), hỗ trợ **Dán trực tiếp cột Họ tên từ Excel / SMAS / VnEdu**, nhập/xuất Excel CSV chuẩn tiếng Việt.
 - **Chia ca / Nhóm thực hành & Xếp máy tự động:** Hỗ trợ xếp **1 HS/máy** hoặc **2 HS ngồi chung 1 máy**, chia tự động thành **2–3 Ca/Nhóm** (`Ca 1`, `Ca 2`, `Nhóm 1`, `Nhóm 2`...) với số máy độc lập từ `MAY-01`; lưới giám sát, sơ đồ phòng máy và thư mục thu bài tự động cập nhật theo Lớp & Ca đang chọn.
-- **Điểm danh tự động theo mạng LAN & Sổ sử dụng phòng máy:** Tự đánh dấu Có mặt/Vắng theo trạng thái máy Online, ghi nhận tình trạng thiết bị phòng máy và **Xuất Sổ sử dụng phòng máy ra Excel (`.csv`)**.
+- **Điểm danh 2 chế độ (Tự động LAN & Trực tiếp trên máy học sinh) + Sổ sử dụng phòng máy:** Nút **Điểm danh** bố trí ngay ngoài màn hình chính — hỗ trợ điểm danh tự động 1 chạm theo máy Online LAN hoặc gửi **Phiếu Điểm Danh** lên màn hình máy học sinh để các em tự xác nhận họ tên & có mặt theo thời gian thực, lưu lịch sử và **Xuất Sổ sử dụng phòng máy ra Excel (`.csv`)**.
 - **Sơ đồ phòng máy trực quan:** Hỗ trợ bố cục **Lưới (Hàng × Cột)** và **Vòng cung chữ U** (tùy chỉnh số máy từng cạnh Trái / Đáy / Phải).
 
 ### 4. Bàn học số hiện đại trên Máy Học Sinh

@@ -117,12 +117,15 @@ pub fn set_keep_awake(enable: bool) {
     let _ = enable;
 }
 
-/// Opens a URL or desktop application cleanly on the student PC.
+/// Opens a URL or desktop application cleanly on the student PC (no black CMD window).
 pub fn open_target(target: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
         Command::new("cmd")
             .args(["/C", "start", "", target])
+            .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .map_err(|e| format!("Không thể mở '{target}': {e}"))?;
     }

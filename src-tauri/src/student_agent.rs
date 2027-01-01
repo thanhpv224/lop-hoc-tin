@@ -438,6 +438,20 @@ impl StudentAgent {
                             wake_window(&app);
                             let _ = app.emit("student-award-star", pkt.header.payload.clone());
                         }
+                        "picker_start" => {
+                            wake_window(&app);
+                            let _ = app.emit("student-picker-start", pkt.header.payload.clone());
+                        }
+                        "picker_stop" => {
+                            let _ = app.emit("student-picker-stop", ());
+                        }
+                        "checkin_start" => {
+                            wake_window(&app);
+                            let _ = app.emit("student-checkin-start", pkt.header.payload.clone());
+                        }
+                        "checkin_stop" => {
+                            let _ = app.emit("student-checkin-stop", ());
+                        }
                         "shutdown" => {
                             let _ = power_action(false);
                         }

@@ -628,6 +628,51 @@ async fn handle_student_conn(
                     }),
                 );
             }
+            "student_checkin" => {
+                let typed_name = pkt
+                    .header
+                    .payload
+                    .get("student_name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                let note = pkt
+                    .header
+                    .payload
+                    .get("note")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                if !typed_name.is_empty() {
+                    if let Some(c) = clients.write().await.get_mut(&client_id) {
+                        c.info.student_name = typed_name.clone();
+                        c.info.last_seen = now.clone();
+                    }
+                    let _ = app.emit("students-changed", ());
+                }
+                let final_name = if !typed_name.is_empty() {
+                    typed_name
+                } else {
+                    clients
+                        .read()
+                        .await
+                        .get(&client_id)
+                        .map(|c| c.info.student_name.clone())
+                        .unwrap_or_default()
+                };
+                let _ = app.emit(
+                    "student-checked-in",
+                    serde_json::json!({
+                        "client_id": client_id,
+                        "machine_name": machine_name,
+                        "student_name": final_name,
+                        "note": note,
+                        "time": now,
+                    }),
+                );
+            }
             "work_zip" => {
                 let student_name = clients
                     .read()
