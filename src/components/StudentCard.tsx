@@ -5,8 +5,10 @@ import React from "react";
 import {
   Check,
   Hand,
+  Keyboard,
   KeyboardOff,
   Lock,
+  MessageSquare,
   Monitor,
   Maximize2,
   VolumeX,
@@ -20,6 +22,8 @@ interface StudentCardProps {
   selected: boolean;
   onToggleSelect: (id: string) => void;
   onZoom: (student: StudentInfo) => void;
+  onMessage: (student: StudentInfo) => void;
+  onInputLock: (student: StudentInfo, locked: boolean) => void;
 }
 
 export const StudentCard: React.FC<StudentCardProps> = ({
@@ -27,6 +31,8 @@ export const StudentCard: React.FC<StudentCardProps> = ({
   selected,
   onToggleSelect,
   onZoom,
+  onMessage,
+  onInputLock,
 }) => {
   return (
     <div
@@ -132,9 +138,9 @@ export const StudentCard: React.FC<StudentCardProps> = ({
         </button>
       </div>
 
-      {/* Footer Info */}
-      <div className="px-3 py-2.5 flex items-center justify-between gap-2">
-        <div className="min-w-0">
+      {/* Footer Info + 3 Quick Action Icon Buttons */}
+      <div className="px-3 py-2 flex items-center justify-between gap-2">
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span
               className={`w-2 h-2 rounded-full flex-shrink-0 ${
@@ -149,6 +155,51 @@ export const StudentCard: React.FC<StudentCardProps> = ({
             {student.student_name || student.ip}
           </div>
         </div>
+
+        {/* 3 Icon-Only Quick Action Buttons: Message, Lock Input, Unlock Input */}
+        <div className="flex items-center gap-1 flex-shrink-0">
+          <button
+            type="button"
+            disabled={!student.online}
+            onClick={(e) => {
+              e.stopPropagation();
+              onMessage(student);
+            }}
+            title="Nhắn tin riêng máy này"
+            className="p-1.5 rounded-lg bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-400 hover:bg-purple-100 dark:hover:bg-purple-900/60 border border-purple-200/70 dark:border-purple-800/60 disabled:opacity-35 transition-colors"
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            disabled={!student.online}
+            onClick={(e) => {
+              e.stopPropagation();
+              onInputLock(student, true);
+            }}
+            title="Khóa chuột & bàn phím máy này"
+            className={`p-1.5 rounded-lg border disabled:opacity-35 transition-colors ${
+              student.input_locked
+                ? "bg-orange-500 text-white border-orange-500 shadow-sm"
+                : "bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 hover:bg-orange-100 dark:hover:bg-orange-900/60 border-orange-200/70 dark:border-orange-800/60"
+            }`}
+          >
+            <KeyboardOff className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            disabled={!student.online}
+            onClick={(e) => {
+              e.stopPropagation();
+              onInputLock(student, false);
+            }}
+            title="Mở chuột & bàn phím máy này"
+            className="p-1.5 rounded-lg bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-400 hover:bg-teal-100 dark:hover:bg-teal-900/60 border border-teal-200/70 dark:border-teal-800/60 disabled:opacity-35 transition-colors"
+          >
+            <Keyboard className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
         <span className="text-[10px] font-mono text-slate-400 flex-shrink-0">
           {student.ip.split(".").pop()}
         </span>

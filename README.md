@@ -1,4 +1,4 @@
-# Lớp Học Tin (v2.2.9)
+# Lớp Học Tin (v2.3.1)
 
 **Phần mềm quản lý phòng máy & giảng dạy Tin học mạng LAN hiện đại**  
 Tác giả: **Phạm Văn Thành (`thanhpv`)** • SĐT/Zalo: **0962999920** • Đơn vị công tác: **Cty CP Mía Đường Lam Sơn**  
@@ -21,7 +21,7 @@ Bản quyền © 2026 Phạm Văn Thành (`thanhpv`). Phần mềm cung cấp **
 
 ---
 
-## Danh sách tính năng đầy đủ (v2.2.9)
+## Danh sách tính năng đầy đủ (v2.3.1)
 
 ### 1. Giám sát & Điều khiển phòng máy
 - **Giám sát trực tiếp:** Lưới màn hình thu nhỏ toàn phòng máy, tùy chỉnh cỡ thẻ, tìm kiếm nhanh theo tên máy / họ tên học sinh / IP, cảnh báo ngay bằng âm thanh khi có máy học sinh bị ngắt kết nối đột ngột.

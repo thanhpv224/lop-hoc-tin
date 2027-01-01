@@ -16,6 +16,7 @@ import {
   Dices,
   Download,
   Eye,
+  EyeOff,
   FileSpreadsheet,
   FileText,
   FolderOpen,
@@ -310,6 +311,8 @@ export function App() {
 
   const [passphrase, setPassphrase] = useState("LopHocTin@2026");
   const [adminPassword, setAdminPassword] = useState("LopHocTin@2026");
+  const [showPassphrase, setShowPassphrase] = useState(false);
+  const [showAdminPassword, setShowAdminPassword] = useState(false);
   const [teacherName, setTeacherName] = useState("Phòng Tin Học 01");
   const [machineName, setMachineName] = useState("MAY-01");
   const [studentName, setStudentName] = useState("");
@@ -342,6 +345,7 @@ export function App() {
   const [wolOpen, setWolOpen] = useState(false);
   const [webAppPolicyOpen, setWebAppPolicyOpen] = useState(false);
   const [msgModalOpen, setMsgModalOpen] = useState(false);
+  const [msgTargetStudent, setMsgTargetStudent] = useState<StudentInfo | null>(null);
   const [msgText, setMsgText] = useState("");
   const [urlModalOpen, setUrlModalOpen] = useState(false);
   const [collectModalOpen, setCollectModalOpen] = useState(false);
@@ -874,9 +878,15 @@ export function App() {
 
   const handleSendMessage = async () => {
     if (!msgText.trim()) return;
-    await sendClassroomCommand(targetIds, "message", { text: msgText.trim() });
-    showToast(`Đã gửi tin nhắn tới ${targetIds.length} máy`);
+    const ids = msgTargetStudent ? [msgTargetStudent.id] : targetIds;
+    await sendClassroomCommand(ids, "message", { text: msgText.trim() });
+    showToast(
+      msgTargetStudent
+        ? `Đã gửi tin nhắn tới ${msgTargetStudent.machine_name}`
+        : `Đã gửi tin nhắn tới ${ids.length} máy`
+    );
     setMsgText("");
+    setMsgTargetStudent(null);
     setMsgModalOpen(false);
   };
 
@@ -1014,6 +1024,26 @@ export function App() {
       setSysInfo((prev) => ({ ...prev, server_running: true }));
     } catch (err) {
       showToast(String(err));
+    }
+  };
+
+  const switchToStudentRole = async () => {
+    if (
+      !window.confirm(
+        "Chuyển máy này sang chế độ Máy Học Sinh?\n\nMáy chủ Giáo viên trên máy này sẽ dừng lại. Để quay về chế độ Giáo viên sau này, cần nhập Mật khẩu chuyển đổi."
+      )
+    ) {
+      return;
+    }
+    await stopTeacherServer();
+    setSysInfo((prev) => ({ ...prev, server_running: false }));
+    setRole("student");
+    setSetupDone(true);
+    await persistConfig({ setup_done: true, role: "student" });
+    try {
+      await setStudentAutostart(true);
+    } catch {
+      // ignore if not elevated
     }
   };
 
@@ -1257,7 +1287,7 @@ export function App() {
                 <RibbonBtn icon={ShieldAlert} label="Chặn Web & App" description="Quản lý danh sách trang web (mạng xã hội, game online) và phần mềm/game bị chặn hoặc được phép dùng." colorClass="text-rose-600 dark:text-rose-400" onClick={() => setWebAppPolicyOpen(true)} />
                 <RibbonBtn icon={VolumeX} label="Tắt/Bật loa" description="Tắt hoặc bật nhanh âm thanh loa trên các máy học sinh đang chọn." colorClass="text-teal-700 dark:text-teal-400" onClick={handleMuteToggle} />
                 <RibbonBtn icon={Rocket} label="Mở nhanh" description="Mở đồng loạt một đường link trang web học tập hoặc ứng dụng trên máy học sinh." colorClass="text-teal-700 dark:text-teal-400" onClick={() => setUrlModalOpen(true)} />
-                <RibbonBtn icon={MessageSquare} label="Nhắn tin" description="Gửi thông báo hoặc yêu cầu bài tập hiện nổi ngay trên màn hình máy học sinh." colorClass="text-purple-700 dark:text-purple-400" onClick={() => setMsgModalOpen(true)} />
+                <RibbonBtn icon={MessageSquare} label="Nhắn tin" description="Gửi thông báo hoặc yêu cầu bài tập hiện nổi ngay trên màn hình máy học sinh." colorClass="text-purple-700 dark:text-purple-400" onClick={() => { setMsgTargetStudent(null); setMsgModalOpen(true); }} />
               </div>
               <div className="text-[10px] font-bold text-center text-teal-700 dark:text-teal-400">
                 Điều khiển & Liên lạc
@@ -1398,6 +1428,13 @@ export function App() {
                   description="Tự động mở cổng TCP/UDP trên tường lửa Windows để các máy học sinh tìm thấy và kết nối vào Máy Giáo Viên."
                   colorClass="text-teal-700 dark:text-teal-400"
                   onClick={handleOpenFirewall}
+                />
+                <RibbonBtn
+                  icon={Monitor}
+                  label="Chuyển Máy HS"
+                  description="Chuyển đổi máy tính này từ chế độ Máy Giáo Viên sang phần mềm Máy Học Sinh (tự kích hoạt chạy cùng Windows)."
+                  colorClass="text-indigo-700 dark:text-indigo-400"
+                  onClick={() => void switchToStudentRole()}
                 />
               </div>
               <div className="text-[10px] font-bold text-center text-slate-600 dark:text-slate-400">
@@ -1604,6 +1641,11 @@ export function App() {
                   selected={selectedIds.includes(s.id)}
                   onToggleSelect={toggleSelect}
                   onZoom={(st) => void openStudentZoom(st)}
+                  onMessage={(st) => {
+                    setMsgTargetStudent(st);
+                    setMsgModalOpen(true);
+                  }}
+                  onInputLock={(st, locked) => void handleInputLock(locked, [st.id])}
                 />
               ))}
             </div>
@@ -1819,23 +1861,43 @@ export function App() {
                       <label className="block text-xs font-bold text-slate-500 mb-1">
                         Mật khẩu phòng máy (máy HS nhập để kết nối)
                       </label>
-                      <input
-                        type="password"
-                        value={passphrase}
-                        onChange={(e) => setPassphrase(e.target.value)}
-                        className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
-                      />
+                      <div className="relative">
+                        <input
+                          type={showPassphrase ? "text" : "password"}
+                          value={passphrase}
+                          onChange={(e) => setPassphrase(e.target.value)}
+                          className="w-full pl-3.5 pr-10 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassphrase((v) => !v)}
+                          title={showPassphrase ? "Ẩn mật khẩu" : "Hiển thị mật khẩu"}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                        >
+                          {showPassphrase ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-500 mb-1">
                         Mật khẩu chuyển đổi (Học sinh → Giáo viên)
                       </label>
-                      <input
-                        type="password"
-                        value={adminPassword}
-                        onChange={(e) => setAdminPassword(e.target.value)}
-                        className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
-                      />
+                      <div className="relative">
+                        <input
+                          type={showAdminPassword ? "text" : "password"}
+                          value={adminPassword}
+                          onChange={(e) => setAdminPassword(e.target.value)}
+                          className="w-full pl-3.5 pr-10 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowAdminPassword((v) => !v)}
+                          title={showAdminPassword ? "Ẩn mật khẩu" : "Hiển thị mật khẩu"}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                        >
+                          {showAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-500 mb-1">
@@ -2405,14 +2467,23 @@ export function App() {
       {/* Send Message Modal */}
       {msgModalOpen && (
         <div
-          onClick={() => setMsgModalOpen(false)}
+          onClick={() => {
+            setMsgModalOpen(false);
+            setMsgTargetStudent(null);
+          }}
           className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 p-5 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800"
           >
-            <h3 className="font-bold text-sm">Gửi tin nhắn tới {targetIds.length} máy</h3>
+            <h3 className="font-bold text-sm">
+              {msgTargetStudent
+                ? `Gửi tin nhắn riêng tới ${msgTargetStudent.machine_name}${
+                    msgTargetStudent.student_name ? ` (${msgTargetStudent.student_name})` : ""
+                  }`
+                : `Gửi tin nhắn tới ${targetIds.length} máy`}
+            </h3>
             <textarea
               rows={3}
               value={msgText}
