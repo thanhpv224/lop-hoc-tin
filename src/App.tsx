@@ -175,14 +175,14 @@ const RibbonBtn: React.FC<RibbonBtnProps> = ({
         }}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={clearTip}
-        className={`flex flex-col items-center justify-start gap-0.5 px-1.5 py-1 rounded-lg min-w-[50px] max-w-[66px] transition-all text-center ${
+        className={`flex-1 min-w-[42px] max-w-[76px] flex flex-col items-center justify-start gap-0.5 px-0.5 xl:px-1.5 py-1 rounded-lg transition-all text-center ${
           active
             ? "bg-blue-100 dark:bg-blue-900/60 ring-1 ring-blue-500/40"
             : "hover:bg-slate-100 dark:hover:bg-slate-800/80"
         }`}
       >
-        <Icon className={`w-[18px] h-[18px] flex-shrink-0 ${colorClass}`} />
-        <span className="text-[10.5px] leading-[1.15] font-medium text-slate-700 dark:text-slate-200 line-clamp-2">
+        <Icon className={`w-4 h-4 xl:w-[18px] xl:h-[18px] flex-shrink-0 ${colorClass}`} />
+        <span className="text-[9.5px] xl:text-[10.5px] leading-[1.15] font-medium text-slate-700 dark:text-slate-200 line-clamp-2 w-full">
           {label}
         </span>
       </button>
@@ -1381,13 +1381,16 @@ export function App() {
         </div>
       </div>
 
-      {/* 2. COMPACT EXCEL-STYLE RIBBON CONTENT */}
-      <div className="flex-shrink-0 bg-slate-50/90 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 px-2.5 py-1 overflow-x-auto">
+      {/* 2. SMART RESPONSIVE EXCEL-STYLE RIBBON CONTENT */}
+      <div className="flex-shrink-0 bg-slate-50/90 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 px-2 py-1 overflow-x-auto">
         {ribbonTab === "monitor" && (
-          <div className="flex items-stretch gap-1.5 min-w-max">
-            {/* Group: Giám sát */}
-            <div className="flex flex-col justify-between pr-1.5 border-r border-slate-200 dark:border-slate-800">
-              <div className="flex items-start gap-0.5">
+          <div className="flex items-stretch gap-1 xl:gap-1.5 w-full min-w-[920px]">
+            {/* Group: Giám sát (7 buttons) */}
+            <div
+              style={{ flexGrow: 7, flexBasis: 0 }}
+              className="min-w-0 flex flex-col justify-between pr-1 xl:pr-1.5 border-r border-slate-200 dark:border-slate-800"
+            >
+              <div className="flex items-start gap-0.5 w-full">
                 <RibbonBtn
                   icon={Eye}
                   label="Giám sát"
@@ -1459,9 +1462,12 @@ export function App() {
               </div>
             </div>
 
-            {/* Group: Điều khiển */}
-            <div className="flex flex-col justify-between pr-1.5 border-r border-slate-200 dark:border-slate-800">
-              <div className="flex items-start gap-0.5">
+            {/* Group: Điều khiển (11 buttons) */}
+            <div
+              style={{ flexGrow: 11, flexBasis: 0 }}
+              className="min-w-0 flex flex-col justify-between pr-1 xl:pr-1.5 border-r border-slate-200 dark:border-slate-800"
+            >
+              <div className="flex items-start gap-0.5 w-full">
                 <RibbonBtn icon={Lock} label="Khóa máy" description="Phủ màn hình chờ và khóa thao tác trên các máy học sinh đang chọn (hoặc toàn phòng máy)." colorClass="text-teal-700 dark:text-teal-400" onClick={() => handleLock(true)} />
                 <RibbonBtn icon={Unlock} label="Mở khóa" description="Tắt màn hình khóa để học sinh tiếp tục thực hành bình thường." colorClass="text-teal-700 dark:text-teal-400" onClick={() => handleLock(false)} />
                 <RibbonBtn icon={KeyboardOff} label="Khóa chuột phím" description="Đóng băng chuột & bàn phím nhưng vẫn giữ nguyên màn hình bài học để học sinh tập trung nghe giảng." colorClass="text-orange-600 dark:text-orange-400" onClick={() => handleInputLock(true)} />
@@ -1479,9 +1485,12 @@ export function App() {
               </div>
             </div>
 
-            {/* Group: Nguồn máy */}
-            <div className="flex flex-col justify-between">
-              <div className="flex items-start gap-0.5">
+            {/* Group: Nguồn máy (3 buttons) */}
+            <div
+              style={{ flexGrow: 3, flexBasis: 0 }}
+              className="min-w-0 flex flex-col justify-between"
+            >
+              <div className="flex items-start gap-0.5 w-full">
                 <RibbonBtn icon={Zap} label="Bật máy (LAN)" description="Khởi động từ xa các máy học sinh đang tắt qua dây mạng LAN (Wake-on-LAN)." colorClass="text-amber-600 dark:text-amber-400" onClick={() => setWolOpen(true)} />
                 <RibbonBtn icon={Power} label="Tắt máy" description="Tắt nguồn hàng loạt các máy học sinh đang chọn khi kết thúc buổi học." colorClass="text-rose-600 dark:text-rose-400" onClick={() => handlePower(false)} />
                 <RibbonBtn icon={RefreshCw} label="Khởi động lại" description="Khởi động lại từ xa các máy học sinh đang chọn." colorClass="text-rose-600 dark:text-rose-400" onClick={() => handlePower(true)} />
@@ -1494,9 +1503,12 @@ export function App() {
         )}
 
         {ribbonTab === "learning" && (
-          <div className="flex items-stretch gap-1.5 min-w-max">
-            <div className="flex flex-col justify-between pr-1.5 border-r border-slate-200 dark:border-slate-800">
-              <div className="flex items-start gap-0.5">
+          <div className="flex items-stretch gap-1.5 w-full max-w-[1200px] min-w-[700px]">
+            <div
+              style={{ flexGrow: 5, flexBasis: 0 }}
+              className="min-w-0 flex flex-col justify-between pr-1.5 border-r border-slate-200 dark:border-slate-800"
+            >
+              <div className="flex items-start gap-0.5 w-full">
                 <RibbonBtn icon={FileText} label="Soạn giáo án AI" description="Dùng Gemini AI soạn giáo án chuẩn Công văn 5512 và xuất thẳng tệp Word (.docx) hoặc PowerPoint (.pptx)." colorClass="text-emerald-700 dark:text-emerald-400" onClick={() => setLessonAiOpen(true)} />
                 <RibbonBtn icon={GraduationCap} label="Thi LAN trực tiếp" description="Phát đề trắc nghiệm trực tiếp tới máy học sinh qua mạng LAN và chấm điểm tự động theo thời gian thực." colorClass="text-emerald-700 dark:text-emerald-400" onClick={() => setExamModalTab("lan_exam")} />
                 <RibbonBtn icon={FileSpreadsheet} label="Đề CV 7991" description="Tạo đề kiểm tra định kỳ kèm Ma trận đặc tả và Đáp án chuẩn Công văn 7991, xuất tệp Word (.docx)." colorClass="text-emerald-700 dark:text-emerald-400" onClick={() => setExamModalTab("cv7991")} />
@@ -1508,8 +1520,11 @@ export function App() {
               </div>
             </div>
 
-            <div className="flex flex-col justify-between pr-1.5 border-r border-slate-200 dark:border-slate-800">
-              <div className="flex items-start gap-0.5">
+            <div
+              style={{ flexGrow: 5, flexBasis: 0 }}
+              className="min-w-0 flex flex-col justify-between pr-1.5 border-r border-slate-200 dark:border-slate-800"
+            >
+              <div className="flex items-start gap-0.5 w-full">
                 <RibbonBtn icon={Gamepad2} label="Trò chơi học tập" description="Tổ chức trò chơi đố vui Tin học trực tiếp trên mạng LAN với bảng xếp hạng điểm theo thời gian thực." colorClass="text-indigo-700 dark:text-indigo-400" onClick={() => setGameHubOpen(true)} />
                 <RibbonBtn icon={Dices} label="Gọi ngẫu nhiên" description="Quay số chọn ngẫu nhiên 1 học sinh đang trực tuyến trong lớp để trả lời câu hỏi hoặc lên bảng." colorClass="text-indigo-700 dark:text-indigo-400" onClick={() => setPickerOpen(true)} />
                 <RibbonBtn icon={Clock} label="Giờ & Ghim link" description="Đặt đồng hồ đếm ngược bài thực hành và ghim nhanh các liên kết học tập lên Bàn học số của học sinh." colorClass="text-blue-700 dark:text-blue-400" onClick={() => setTimerModalOpen(true)} />
@@ -1531,8 +1546,11 @@ export function App() {
               </div>
             </div>
 
-            <div className="flex flex-col justify-between">
-              <div className="flex items-start gap-0.5">
+            <div
+              style={{ flexGrow: 4, flexBasis: 0 }}
+              className="min-w-0 flex flex-col justify-between"
+            >
+              <div className="flex items-start gap-0.5 w-full">
                 <RibbonBtn
                   icon={FolderPlus}
                   label="Tạo thư mục HS"
@@ -1575,9 +1593,12 @@ export function App() {
         )}
 
         {ribbonTab === "system" && (
-          <div className="flex items-stretch gap-2 min-w-max">
-            <div className="flex flex-col justify-between pr-2.5 border-r border-slate-200 dark:border-slate-800">
-              <div className="flex items-start gap-0.5">
+          <div className="flex items-stretch gap-2 w-full max-w-[820px] min-w-[540px]">
+            <div
+              style={{ flexGrow: 6, flexBasis: 0 }}
+              className="min-w-0 flex flex-col justify-between pr-2 border-r border-slate-200 dark:border-slate-800"
+            >
+              <div className="flex items-start gap-0.5 w-full">
                 <RibbonBtn
                   icon={Settings}
                   label="Phòng máy"
@@ -1639,8 +1660,11 @@ export function App() {
               </div>
             </div>
 
-            <div className="flex flex-col justify-between">
-              <div className="flex items-start gap-0.5">
+            <div
+              style={{ flexGrow: 3, flexBasis: 0 }}
+              className="min-w-0 flex flex-col justify-between"
+            >
+              <div className="flex items-start gap-0.5 w-full">
                 <RibbonBtn
                   icon={CloudDownload}
                   label="Cập nhật"
