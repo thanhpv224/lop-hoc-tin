@@ -1,6 +1,6 @@
 [package]
 name = "lop-hoc-tin"
-version = "3.0.0"
+version = "3.0.1"
 description = "Lop Hoc Tin - Phan mem quan ly phong may & giang day Tin hoc hien dai"
 authors = ["Pham Van Thanh (thanhpv)"]
 edition = "2021"

@@ -1,4 +1,4 @@
-# Lớp Học Tin (v3.0.0)
+# Lớp Học Tin (v3.0.1)
 
 **Phần mềm quản lý phòng máy & giảng dạy Tin học mạng LAN hiện đại**  
 Tác giả: **Phạm Văn Thành (`thanhpv`)** • SĐT/Zalo: **0962999920** • Đơn vị công tác: **Cty CP Mía Đường Lam Sơn**  
@@ -21,11 +21,11 @@ Bản quyền © 2026 Phạm Văn Thành (`thanhpv`). Phần mềm cung cấp **
 
 ---
 
-## Danh sách tính năng đầy đủ (v3.0.0)
+## Danh sách tính năng đầy đủ (v3.0.1)
 
 ### 1. Giám sát & Điều khiển phòng máy
 - **Giám sát trực tiếp thông minh:** Lưới màn hình thu nhỏ toàn phòng máy, **hiển thị trực tiếp tên ứng dụng học sinh đang mở** (Word, Excel, Chrome, Scratch, Paint...) ngay trên từng thẻ máy, 3 nút biểu tượng thao tác nhanh (Nhắn tin / Khóa chuột phím / Mở chuột phím), tùy chỉnh cỡ thẻ, tìm kiếm nhanh, **chụp ảnh minh chứng Full HD** lưu về `Desktop\MinhChung_LopHocTin`, và cảnh báo bằng âm thanh khi có máy bị ngắt kết nối đột ngột.
-- **Xem HD & Điều khiển từ xa Full HD:** Truyền hình ảnh sắc nét **1920px (JPEG q90, lọc CatmullRom)**, con trỏ chuột mũi tên chuẩn Windows, hỗ trợ chuột trái/phải/cuộn, gõ phím tiếng Việt và các tổ hợp phím nhanh (`Ctrl+C`, `Ctrl+V`, `Alt+Tab`, `Win`).
+- **Xem HD, Điều khiển từ xa Full HD & Quản lý Ứng dụng đang chạy:** Truyền hình ảnh sắc nét **1920px (JPEG q90, lọc CatmullRom)**, con trỏ chuột mũi tên chuẩn Windows, hỗ trợ điều khiển mượt ngay cả trong **Task Manager / cửa sổ quyền Admin** (nhờ Windows Manifest `highestAvailable` + Task Scheduler quyền cao), và có cửa sổ **Ứng dụng HS** cho phép xem toàn bộ ứng dụng/tiến trình đang chạy kèm RAM và **Tắt ngay từ xa** từng ứng dụng.
 - **Trình chiếu 2 chiều (Giáo viên ↔ Học sinh mẫu):** Phát màn hình máy giáo viên tới cả lớp, hoặc bấm **Chiếu máy HS** để chiếu trực tiếp màn hình Full HD của 1 học sinh làm bài mẫu lên toàn bộ các máy còn lại trong phòng.
 - **Dọn ứng dụng cuối tiết (1 chạm):** Đóng sạch các ứng dụng thực hành đang mở (Word, Excel, Paint, Chrome, Scratch...) để chuẩn bị phòng máy cho tiết học tiếp theo.
 - **Khóa máy & Khóa chuột/bàn phím:**

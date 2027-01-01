@@ -176,6 +176,160 @@ pub fn set_keep_awake(enable: bool) {
     let _ = enable;
 }
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RunningAppInfo {
+    pub pid: u32,
+    pub name: String,
+    pub title: String,
+    pub mem_mb: f32,
+    pub has_window: bool,
+}
+
+fn parse_csv_fields(line: &str) -> Vec<String> {
+    let mut fields = Vec::new();
+    let mut cur = String::new();
+    let mut in_quotes = false;
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '"' {
+            if in_quotes && chars.peek() == Some(&'"') {
+                cur.push('"');
+                let _ = chars.next();
+            } else {
+                in_quotes = !in_quotes;
+            }
+        } else if c == ',' && !in_quotes {
+            fields.push(cur.trim().to_string());
+            cur.clear();
+        } else {
+            cur.push(c);
+        }
+    }
+    fields.push(cur.trim().to_string());
+    fields
+}
+
+/// Lists running applications & processes on the Student PC (with window titles & memory usage).
+/// Safe, hidden (CREATE_NO_WINDOW), and marks processes that own visible windows first.
+pub fn list_running_apps() -> Vec<RunningAppInfo> {
+    let mut result = Vec::new();
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+        let protected = [
+            "lop-hoc-tin.exe",
+            "system",
+            "system idle process",
+            "registry",
+            "smss.exe",
+            "csrss.exe",
+            "wininit.exe",
+            "winlogon.exe",
+            "services.exe",
+            "lsass.exe",
+            "dwm.exe",
+            "svchost.exe",
+            "fontdrvhost.exe",
+            "memory compression",
+        ];
+
+        if let Ok(out) = Command::new("tasklist")
+            .args(["/V", "/FO", "CSV", "/NH"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+        {
+            let text = String::from_utf8_lossy(&out.stdout);
+            for line in text.lines() {
+                let cols = parse_csv_fields(line);
+                // tasklist /V /FO CSV columns:
+                // 0: Image Name, 1: PID, 2: Session Name, 3: Session#, 4: Mem Usage,
+                // 5: Status, 6: User Name, 7: CPU Time, 8: Window Title
+                if cols.len() < 9 {
+                    continue;
+                }
+                let name = cols[0].clone();
+                let lower = name.to_lowercase();
+                if name.is_empty() || protected.contains(&lower.as_str()) {
+                    continue;
+                }
+                let pid = cols[1].parse::<u32>().unwrap_or(0);
+                if pid == 0 {
+                    continue;
+                }
+                let mem_kb_str: String = cols[4].chars().filter(|c| c.is_ascii_digit()).collect();
+                let mem_kb = mem_kb_str.parse::<f32>().unwrap_or(0.0);
+                let mem_mb = ((mem_kb / 1024.0) * 10.0).round() / 10.0;
+                let raw_title = cols[8].trim().to_string();
+                let has_window = !raw_title.is_empty()
+                    && raw_title != "N/A"
+                    && !raw_title.eq_ignore_ascii_case("OleMainThreadWndName");
+
+                result.push(RunningAppInfo {
+                    pid,
+                    name,
+                    title: if has_window { raw_title } else { String::new() },
+                    mem_mb,
+                    has_window,
+                });
+            }
+        }
+    }
+
+    result.sort_by(|a, b| {
+        b.has_window
+            .cmp(&a.has_window)
+            .then_with(|| b.mem_mb.partial_cmp(&a.mem_mb).unwrap_or(std::cmp::Ordering::Equal))
+    });
+    result.truncate(120);
+    result
+}
+
+/// Remotely terminates a running application on the Student PC by PID or image name (safely blocking system processes).
+pub fn kill_student_process(pid: Option<u32>, name: Option<&str>) -> Result<(), String> {
+    let protected = [
+        "lop-hoc-tin.exe",
+        "explorer.exe",
+        "csrss.exe",
+        "winlogon.exe",
+        "lsass.exe",
+        "services.exe",
+        "svchost.exe",
+        "dwm.exe",
+        "smss.exe",
+    ];
+    if let Some(n) = name {
+        if protected.contains(&n.trim().to_lowercase().as_str()) {
+            return Err(format!("Không cho phép tắt tiến trình hệ thống: {n}"));
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        if let Some(p) = pid {
+            if p > 0 {
+                let _ = Command::new("taskkill")
+                    .args(["/F", "/PID", &p.to_string()])
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .output();
+                return Ok(());
+            }
+        }
+        if let Some(n) = name {
+            let clean = n.trim();
+            if !clean.is_empty() {
+                let _ = Command::new("taskkill")
+                    .args(["/F", "/IM", clean])
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .output();
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Closes common student practice apps cleanly at the end of a class period (no CMD flash).
 pub fn cleanup_student_apps() -> Result<(), String> {
     #[cfg(windows)]
@@ -627,10 +781,11 @@ pub fn install_student_autostart() -> Result<(), String> {
             .map(|o| o.status.success())
             .unwrap_or(false);
 
-        // Layer 2: Windows Task Scheduler (Logon + 1-min Watchdog against Task Manager End Task)
+        // Layer 2: Windows Task Scheduler (Logon + 1-min Watchdog + HighestAvailable so SendInput works in Task Manager!)
         let exe_xml = exe_path.replace('&', "&amp;");
-        let xml = format!(
-            r#"<?xml version="1.0" encoding="UTF-16"?>
+        let build_xml = |run_level: &str| {
+            format!(
+                r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
     <Author>Pham Van Thanh (thanhpv)</Author>
@@ -649,6 +804,12 @@ pub fn install_student_autostart() -> Result<(), String> {
       <Enabled>true</Enabled>
     </TimeTrigger>
   </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>{run_level}</RunLevel>
+    </Principal>
+  </Principals>
   <Settings>
     <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
     <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
@@ -665,31 +826,37 @@ pub fn install_student_autostart() -> Result<(), String> {
     </Exec>
   </Actions>
 </Task>"#
-        );
-
-        let xml_path = std::env::temp_dir().join("LopHocTin_AutoStart.xml");
-        let mut utf16_bytes = vec![0xFFu8, 0xFEu8];
-        for unit in xml.encode_utf16() {
-            utf16_bytes.extend_from_slice(&unit.to_le_bytes());
-        }
-        let task_ok = if std::fs::write(&xml_path, utf16_bytes).is_ok() {
-            let ok = Command::new("schtasks")
-                .args([
-                    "/Create",
-                    "/TN",
-                    "LopHocTin_HocSinh",
-                    "/XML",
-                    &xml_path.to_string_lossy(),
-                    "/F",
-                ])
-                .output()
-                .map(|o| o.status.success())
-                .unwrap_or(false);
-            let _ = std::fs::remove_file(&xml_path);
-            ok
-        } else {
-            false
+            )
         };
+
+        let try_register_task = |run_level: &str| -> bool {
+            let xml = build_xml(run_level);
+            let xml_path = std::env::temp_dir().join("LopHocTin_AutoStart.xml");
+            let mut utf16_bytes = vec![0xFFu8, 0xFEu8];
+            for unit in xml.encode_utf16() {
+                utf16_bytes.extend_from_slice(&unit.to_le_bytes());
+            }
+            if std::fs::write(&xml_path, utf16_bytes).is_ok() {
+                let ok = Command::new("schtasks")
+                    .args([
+                        "/Create",
+                        "/TN",
+                        "LopHocTin_HocSinh",
+                        "/XML",
+                        &xml_path.to_string_lossy(),
+                        "/F",
+                    ])
+                    .output()
+                    .map(|o| o.status.success())
+                    .unwrap_or(false);
+                let _ = std::fs::remove_file(&xml_path);
+                ok
+            } else {
+                false
+            }
+        };
+
+        let task_ok = try_register_task("HighestAvailable") || try_register_task("LeastPrivilege");
 
         if !reg_ok && !task_ok {
             return Err("Không thể đăng ký tự khởi động cùng Windows.".to_string());

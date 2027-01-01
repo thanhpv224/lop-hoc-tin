@@ -4,7 +4,8 @@
 
 use crate::control::{
     apply_web_app_policy, cleanup_student_apps, get_foreground_app_name, get_primary_mac_address,
-    inject_remote_input, open_target, power_action, set_input_locked, set_internet_blocked,
+    inject_remote_input, kill_student_process, list_running_apps, open_target, power_action,
+    set_input_locked, set_internet_blocked,
 };
 use crate::discovery::discover_teacher;
 use crate::files::{desktop_dir, zip_folder_to_bytes};
@@ -459,6 +460,49 @@ impl StudentAgent {
                                 "teacher-message",
                                 "Giáo viên đã dọn dẹp các ứng dụng thực hành cuối tiết.",
                             );
+                        }
+                        "list_processes" => {
+                            if let Ok(list) = tokio::task::spawn_blocking(list_running_apps).await {
+                                let _ = tx
+                                    .send((
+                                        PacketHeader {
+                                            cmd: "process_list".to_string(),
+                                            payload: serde_json::json!({ "processes": list }),
+                                        },
+                                        Vec::new(),
+                                    ))
+                                    .await;
+                            }
+                        }
+                        "kill_process" => {
+                            let pid = pkt
+                                .header
+                                .payload
+                                .get("pid")
+                                .and_then(|v| v.as_u64())
+                                .map(|n| n as u32);
+                            let name = pkt
+                                .header
+                                .payload
+                                .get("name")
+                                .and_then(|v| v.as_str())
+                                .map(|s| s.to_string());
+                            let _ = tokio::task::spawn_blocking(move || {
+                                let _ = kill_student_process(pid, name.as_deref());
+                            })
+                            .await;
+                            // Immediately send refreshed process list back to Teacher
+                            if let Ok(list) = tokio::task::spawn_blocking(list_running_apps).await {
+                                let _ = tx
+                                    .send((
+                                        PacketHeader {
+                                            cmd: "process_list".to_string(),
+                                            payload: serde_json::json!({ "processes": list }),
+                                        },
+                                        Vec::new(),
+                                    ))
+                                    .await;
+                            }
                         }
                         "shutdown" => {
                             let _ = power_action(false);

@@ -783,6 +783,22 @@ async fn handle_student_conn(
                     }),
                 );
             }
+            "process_list" => {
+                let processes = pkt
+                    .header
+                    .payload
+                    .get("processes")
+                    .cloned()
+                    .unwrap_or_else(|| serde_json::json!([]));
+                let _ = app.emit(
+                    "student-process-list",
+                    serde_json::json!({
+                        "client_id": client_id,
+                        "machine_name": machine_name,
+                        "processes": processes,
+                    }),
+                );
+            }
             "work_zip" => {
                 let student_name = clients
                     .read()

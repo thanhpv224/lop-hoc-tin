@@ -5,6 +5,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  AppWindow,
   Award,
   Bell,
   BellRing,
@@ -77,6 +78,7 @@ import { RandomPickerModal } from "./components/RandomPickerModal";
 import { SetupWizard } from "./components/SetupWizard";
 import { StudentCard } from "./components/StudentCard";
 import { StudentMode } from "./components/StudentMode";
+import { StudentProcessModal } from "./components/StudentProcessModal";
 import { WakeOnLanModal } from "./components/WakeOnLanModal";
 import { WebAppPolicyModal } from "./components/WebAppPolicyModal";
 import {
@@ -396,6 +398,7 @@ export function App() {
   const [attendanceOpen, setAttendanceOpen] = useState(false);
   const [gradebookOpen, setGradebookOpen] = useState(false);
   const [maintenanceOpen, setMaintenanceOpen] = useState(false);
+  const [processStudent, setProcessStudent] = useState<StudentInfo | null>(null);
   const [checkinActive, setCheckinActive] = useState(false);
   const [liveCheckins, setLiveCheckins] = useState<StudentCheckinEvent[]>([]);
   const [studentInbox, setStudentInbox] = useState<
@@ -1429,6 +1432,17 @@ export function App() {
                     const first = students.find((s) => targetIds.includes(s.id));
                     if (first) void openStudentZoom(first, true);
                     else showToast("Hãy chọn 1 máy học sinh để điều khiển chuột & bàn phím!");
+                  }}
+                />
+                <RibbonBtn
+                  icon={AppWindow}
+                  label="Ứng dụng HS"
+                  description="Xem toàn bộ ứng dụng và tiến trình đang chạy trên máy học sinh được chọn, hỗ trợ tắt từ xa từng ứng dụng."
+                  colorClass="text-indigo-700 dark:text-indigo-400"
+                  onClick={() => {
+                    const first = enrichedStudents.find((s) => targetIds.includes(s.id));
+                    if (first) setProcessStudent(first);
+                    else showToast("Hãy chọn 1 máy học sinh để xem các ứng dụng đang chạy!");
                   }}
                 />
                 <RibbonBtn
@@ -2530,6 +2544,14 @@ export function App() {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => setProcessStudent(zoomStudent)}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 flex items-center gap-1.5"
+                  title="Xem và tắt từ xa các ứng dụng đang chạy trên máy này"
+                >
+                  <AppWindow className="w-3.5 h-3.5" /> Ứng dụng đang chạy
+                </button>
+                <button
+                  type="button"
                   onClick={() => void handleTakeSnapshot(zoomStudent, zoomHdFrame)}
                   className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-1.5"
                   title="Chụp ảnh màn hình học sinh lưu vào Desktop\\MinhChung_LopHocTin"
@@ -2728,6 +2750,13 @@ export function App() {
           showToast(`Đã gửi lệnh mở "${label || target}" trên ${targetIds.length} máy`);
           setUrlModalOpen(false);
         }}
+      />
+
+      {/* Remote Student Running Apps & Process Manager Modal */}
+      <StudentProcessModal
+        student={processStudent}
+        onClose={() => setProcessStudent(null)}
+        onNotify={(msg) => showToast(msg)}
       />
 
       {/* Gradebook & Process Evaluation Modal */}
