@@ -64,7 +64,7 @@ fn get_system_info(state: State<'_, AppState>) -> SystemInfo {
 
     SystemInfo {
         app_name: "Lớp Học Tin".to_string(),
-        version: "2.2.7".to_string(),
+        version: "2.2.8".to_string(),
         author: "Phạm Văn Thành (thanhpv)".to_string(),
         local_ip,
         hostname,
@@ -196,8 +196,26 @@ async fn collect_work(
     state: State<'_, AppState>,
     ids: Vec<String>,
     folder_name: String,
+    class_label: Option<String>,
 ) -> Result<usize, String> {
-    let teacher_dest = files::desktop_dir().join("Bài tập HS làm");
+    let clean_cls = class_label
+        .unwrap_or_default()
+        .chars()
+        .map(|c| match c {
+            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
+            _ => c,
+        })
+        .collect::<String>()
+        .trim()
+        .to_string();
+
+    state.teacher.set_active_class_folder(clean_cls.clone()).await;
+
+    let teacher_dest = if clean_cls.is_empty() {
+        files::desktop_dir().join("Bài tập HS làm")
+    } else {
+        files::desktop_dir().join("Bài tập HS làm").join(&clean_cls)
+    };
     let _ = fs::create_dir_all(&teacher_dest);
     Ok(state
         .teacher
@@ -208,6 +226,42 @@ async fn collect_work(
             Vec::new(),
         )
         .await)
+}
+
+#[tauri::command]
+fn open_student_folder(folder_name: String) -> Result<String, String> {
+    let safe = folder_name.trim();
+    if safe.is_empty() || safe.contains("..") || safe.contains('\\') || safe.contains('/') {
+        return Err("Tên thư mục không hợp lệ".to_string());
+    }
+    let dest = files::desktop_dir().join(safe);
+    fs::create_dir_all(&dest).map_err(|e| format!("Không thể tạo thư mục: {e}"))?;
+    let path_str = dest.to_string_lossy().to_string();
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("explorer")
+            .arg(&path_str)
+            .spawn();
+    }
+    Ok(path_str)
+}
+
+#[tauri::command]
+async fn student_submit_work(
+    state: State<'_, AppState>,
+    folder_name: String,
+) -> Result<usize, String> {
+    let folder = if folder_name.trim().is_empty() {
+        "Bài tập HS làm".to_string()
+    } else {
+        folder_name.trim().to_string()
+    };
+    state.student.submit_work(&folder).await
+}
+
+#[tauri::command]
+fn open_external_url(target: String) -> Result<(), String> {
+    control::open_target(&target)
 }
 
 #[tauri::command]
@@ -230,8 +284,56 @@ fn get_license_status() -> LicenseStatus {
 }
 
 #[tauri::command]
-fn activate_license(key: String) -> Result<LicenseStatus, String> {
-    activate_license_key(&key)
+async fn activate_license(
+    state: State<'_, AppState>,
+    key: String,
+) -> Result<LicenseStatus, String> {
+    let status = activate_license_key(&key)?;
+    // Immediately sync activation to all connected Student PCs
+    if let Some(teacher_key) = license::get_teacher_shareable_key() {
+        let all_ids: Vec<String> = state
+            .teacher
+            .list_students()
+            .await
+            .into_iter()
+            .filter(|s| s.online)
+            .map(|s| s.id)
+            .collect();
+        if !all_ids.is_empty() {
+            let _ = state
+                .teacher
+                .send_command(
+                    &all_ids,
+                    "license_sync",
+                    serde_json::json!({ "key": teacher_key }),
+                    Vec::new(),
+                )
+                .await;
+        }
+    }
+    Ok(status)
+}
+
+#[tauri::command]
+async fn sync_license_to_students(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+) -> Result<usize, String> {
+    let Some(teacher_key) = license::get_teacher_shareable_key() else {
+        return Err(
+            "Máy Giáo Viên chưa kích hoạt bản quyền! Hãy kích hoạt Máy Giáo Viên trước khi đồng bộ sang máy học sinh."
+                .to_string(),
+        );
+    };
+    Ok(state
+        .teacher
+        .send_command(
+            &ids,
+            "license_sync",
+            serde_json::json!({ "key": teacher_key }),
+            Vec::new(),
+        )
+        .await)
 }
 
 #[tauri::command]
@@ -456,6 +558,9 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            // Prevent Windows display sleep & hibernation while Lớp Học Tin is running
+            control::set_keep_awake(true);
+
             let show_i = MenuItem::with_id(app, "show", "Mở Lớp Học Tin", true, None::<&str>)?;
             let hide_i = MenuItem::with_id(app, "hide", "Thu gọn vào khay hệ thống", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_i, &hide_i])?;
@@ -468,6 +573,7 @@ pub fn run() {
                         if let Some(w) = app.get_webview_window("main") {
                             let _ = w.show();
                             let _ = w.unminimize();
+                            let _ = w.maximize();
                             let _ = w.set_focus();
                         }
                     }
@@ -488,6 +594,7 @@ pub fn run() {
                         if let Some(w) = tray.app_handle().get_webview_window("main") {
                             let _ = w.show();
                             let _ = w.unminimize();
+                            let _ = w.maximize();
                             let _ = w.set_focus();
                         }
                     }
@@ -505,6 +612,8 @@ pub fn run() {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.hide();
                 }
+            } else if let Some(w) = app.get_webview_window("main") {
+                let _ = w.maximize();
             }
             Ok(())
         })
@@ -525,6 +634,7 @@ pub fn run() {
             get_system_info,
             get_license_status,
             activate_license,
+            sync_license_to_students,
             load_config,
             save_config,
             start_teacher_server,
@@ -538,6 +648,9 @@ pub fn run() {
             create_student_folders,
             collect_work,
             open_teacher_collect_folder,
+            open_student_folder,
+            student_submit_work,
+            open_external_url,
             push_lan_update,
             install_local_update,
             open_lan_firewall,

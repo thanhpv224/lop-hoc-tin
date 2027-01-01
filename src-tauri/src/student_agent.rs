@@ -27,6 +27,7 @@ fn wake_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.show();
         let _ = win.unminimize();
+        let _ = win.maximize();
         let _ = win.set_focus();
     }
 }
@@ -344,6 +345,28 @@ impl StudentAgent {
                         "online_update" => {
                             let _ = app.emit("student-online-update", ());
                         }
+                        "license_sync" => {
+                            if let Some(teacher_key) =
+                                pkt.header.payload.get("key").and_then(|v| v.as_str())
+                            {
+                                if let Ok(status) =
+                                    crate::license::activate_from_teacher_key(teacher_key)
+                                {
+                                    let _ = app.emit("student-license-updated", &status);
+                                    let _ = tx
+                                        .send((
+                                            PacketHeader {
+                                                cmd: "license_sync_ok".to_string(),
+                                                payload: serde_json::json!({
+                                                    "licensee": status.licensee,
+                                                }),
+                                            },
+                                            Vec::new(),
+                                        ))
+                                        .await;
+                                }
+                            }
+                        }
                         "lan_update" => {
                             let filename = pkt
                                 .header
@@ -396,6 +419,25 @@ impl StudentAgent {
                         "game_stop" => {
                             let _ = app.emit("student-game-stop", ());
                         }
+                        "practice_timer" => {
+                            let secs = pkt
+                                .header
+                                .payload
+                                .get("seconds")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(0);
+                            if secs > 0 {
+                                wake_window(&app);
+                            }
+                            let _ = app.emit("student-timer", pkt.header.payload.clone());
+                        }
+                        "pinned_links" => {
+                            let _ = app.emit("student-pinned-links", pkt.header.payload.clone());
+                        }
+                        "award_star" => {
+                            wake_window(&app);
+                            let _ = app.emit("student-award-star", pkt.header.payload.clone());
+                        }
                         "shutdown" => {
                             let _ = power_action(false);
                         }
@@ -444,5 +486,44 @@ impl StudentAgent {
             .map_err(|e| e.to_string())?;
         }
         Ok(())
+    }
+
+    pub async fn submit_work(&self, folder_name: &str) -> Result<usize, String> {
+        let tx = self
+            .outgoing_tx
+            .read()
+            .await
+            .clone()
+            .ok_or_else(|| "Chưa kết nối tới Máy Giáo Viên!".to_string())?;
+
+        let folder = folder_name.to_string();
+        let src = desktop_dir().join(&folder);
+        let _ = fs::create_dir_all(&src);
+
+        let src_clone = src.clone();
+        let (zip_bytes, file_count) = tokio::task::spawn_blocking(move || {
+            let mut count = 0usize;
+            for entry in walkdir::WalkDir::new(&src_clone).into_iter().filter_map(|e| e.ok()) {
+                if entry.path().is_file() {
+                    count += 1;
+                }
+            }
+            let bytes = zip_folder_to_bytes(&src_clone)?;
+            Ok::<(Vec<u8>, usize), String>((bytes, count))
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+
+        tx.send((
+            PacketHeader {
+                cmd: "work_zip".to_string(),
+                payload: serde_json::json!({ "folder": folder }),
+            },
+            zip_bytes,
+        ))
+        .await
+        .map_err(|e| format!("Không gửi được bài tập tới Máy Giáo Viên: {e}"))?;
+
+        Ok(file_count)
     }
 }

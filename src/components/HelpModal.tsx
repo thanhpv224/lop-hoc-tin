@@ -112,19 +112,34 @@ const GUIDE_SECTIONS: GuideSection[] = [
   },
   {
     id: "class",
-    title: "4. Nhóm Lớp học & Sơ đồ phòng máy",
+    title: "4. Quản lý Lớp học, Chia ca, Nhiều Giáo viên & Sơ đồ phòng",
     icon: Users,
-    summary: "Quản lý danh sách nhiều lớp và bố trí sơ đồ chỗ ngồi trực quan.",
+    summary: "Quản lý nhiều giáo viên dùng chung phòng máy, nhập danh sách Excel, chia ca/nhóm, điểm danh tự động & xuất sổ phòng máy.",
     steps: [
       {
-        heading: "Quản lý lớp học",
+        heading: "Quản lý nhiều giáo viên dùng chung 1 phòng máy",
         detail:
-          "Bấm 'Quản lý lớp' để thêm mới hoặc xóa các lớp dạy (6A1, 6A2, 10A1...), chọn nhanh 'Lớp đang học' ngay trên thanh trạng thái màu xanh.",
+          "Vào 'Hệ thống & Cài đặt' → 'Lớp học & Ca' → thẻ 'Giáo viên dùng chung phòng' để thêm tất cả các thầy/cô cùng sử dụng phòng máy. Chọn nhanh Giáo viên đang trực ngay trên thanh trạng thái màu xanh — phần mềm sẽ tự ghi đúng tên Giáo viên vào Sổ nhật ký phòng máy.",
+      },
+      {
+        heading: "Nhập danh sách học sinh từ Excel/CSV & Phân công máy ngồi",
+        detail:
+          "Chọn lớp → bấm 'Dán từ Excel' (copy cột họ tên từ Excel/SMAS/VnEdu rồi dán vào) hoặc 'Nhập CSV'. Bấm 'Xếp 1 HS/máy' hoặc 'Xếp 2 HS/máy' để tự động đánh số máy ngồi. Khi chọn Lớp & Ca đang dạy trên thanh màu xanh, tên học sinh trên lưới giám sát, Sơ đồ phòng máy và Gọi ngẫu nhiên tự động đổi theo đúng chỗ ngồi của lớp đó.",
+      },
+      {
+        heading: "Chia ca / Nhóm thực hành (Ca 1, Ca 2 / Nhóm 1, 2, 3)",
+        detail:
+          "Khi sĩ số lớp đông hơn số máy, bấm 'Chia tự động' để tách lớp thành 2 hoặc 3 Ca/Nhóm và tự đánh số máy từ MAY-01 độc lập cho từng ca. Khi thu bài tập, phần mềm tự tạo thư mục riêng theo lớp và ca (Desktop\\Bài tập HS làm\\Lop_6A1 - Ca 1\\...).",
+      },
+      {
+        heading: "Điểm danh tự động theo mạng LAN & Sổ sử dụng phòng máy",
+        detail:
+          "Mở thẻ 'Điểm danh & Sổ phòng máy' (hoặc bấm nút 'Sổ lớp' trên thanh xanh) → bấm 'Điểm danh tự động theo LAN' để tự đánh dấu Có mặt / Vắng dựa trên máy đang bật → bấm 'Lưu vào Sổ phòng máy' và xuất Excel (.csv chuẩn tiếng Việt) bất cứ lúc nào.",
       },
       {
         heading: "Sơ đồ phòng máy (Kiểu Lưới Hàng×Cột hoặc Vòng cung chữ U)",
         detail:
-          "Vào Cài đặt → Sơ đồ phòng máy để chọn bố cục thực tế của phòng Tin học: Kiểu Lưới (nhập Số hàng × Số cột) hoặc Kiểu Vòng cung chữ U (nhập số lượng máy theo từng cạnh: Cạnh trái, Cạnh đáy giữa, Cạnh phải). Cấu hình tự động lưu và bấm trực tiếp vào từng máy để xem màn hình HD.",
+          "Vào Hệ thống & Cài đặt → Sơ đồ phòng để chọn bố cục thực tế của phòng Tin học: Kiểu Lưới (nhập Số hàng × Số cột) hoặc Kiểu Vòng cung chữ U (nhập số lượng máy theo từng cạnh: Cạnh trái, Cạnh đáy giữa, Cạnh phải). Cấu hình tự động lưu và bấm trực tiếp vào từng máy để xem màn hình HD.",
       },
     ],
   },
@@ -219,9 +234,9 @@ const GUIDE_SECTIONS: GuideSection[] = [
           "Học sinh lưu bài trong thư mục Desktop\\Bài tập HS làm. Giáo viên bấm 'Thu ← Bài tập HS làm' → các máy học sinh tự nén ZIP gửi về, hệ thống tự động tạo thư mục Desktop\\Bài tập HS làm trên máy giáo viên (nếu chưa có) và giải nén gọn theo từng tên máy/học sinh. Bấm 'Mở thư mục thu bài' để xem ngay.",
       },
       {
-        heading: "Gửi tin nhắn",
+        heading: "Gửi tin nhắn, Hỏi đáp 2 chiều, Đồng hồ thực hành, Ghim link & Tặng sao",
         detail:
-          "Gửi thông báo hoặc yêu cầu bài tập hiện nổi ngay trên màn hình các máy học sinh đã chọn (tự đánh thức cửa sổ nếu đang ẩn dưới khay hệ thống).",
+          "• Bàn học số trên Máy Học Sinh tự động mở toàn màn hình, giữ màn hình luôn sáng (chống tắt màn hình & chống ngủ đông) và có nút mở nhanh 'Tài liệu học', 'Bài tập HS làm' và 'Nộp bài ngay cho GV'.\n• Học sinh có thể nhắn hỏi riêng Giáo viên hoặc bấm 'Báo lỗi máy tính' (chuột, phím, mạng...) — mọi tin nhắn và báo lỗi hiện ngay trong 'Hộp thư HS' của tab Học tập & Tài liệu.\n• Giáo viên có thể bấm 'Giờ & Ghim link' để chạy đồng hồ đếm ngược bài thực hành + ghim liên kết học tập lên màn hình học sinh, hoặc bấm 'Tặng sao HS' để khen thưởng học sinh làm bài tốt.",
       },
     ],
   },
@@ -232,9 +247,9 @@ const GUIDE_SECTIONS: GuideSection[] = [
     summary: "Chính sách dùng thử 7 ngày, kích hoạt miễn phí phi thương mại và cập nhật phần mềm.",
     steps: [
       {
-        heading: "Dùng thử 7 ngày & Kích hoạt miễn phí (chống thương mại hóa)",
+        heading: "Dùng thử 7 ngày, Kích hoạt miễn phí & Tự kích hoạt máy học sinh theo Máy Giáo Viên",
         detail:
-          "Mỗi máy cài mới được dùng thử đầy đủ 7 ngày. Để mở khóa vĩnh viễn miễn phí cho mục đích giáo dục, bấm 'Bản quyền' ở góc dưới phải → Sao chép Mã máy (LHT-XXXX-XXXX-XXXX) → gửi Zalo 0962999920 (Phạm Văn Thành) để nhận mã mở khóa LHTKEY.",
+          "• Mỗi máy cài mới được dùng thử đầy đủ 7 ngày. Để mở khóa vĩnh viễn miễn phí cho mục đích giáo dục, vào tab 'Hệ thống & Cài đặt' → 'Bản quyền' → Sao chép Mã máy (LHT-XXXX-XXXX-XXXX) → gửi Zalo 0962999920 (Phạm Văn Thành) để nhận mã mở khóa LHTKEY.\n• Kích hoạt máy học sinh theo Máy Giáo Viên: Chỉ cần kích hoạt bản quyền cho duy nhất Máy Giáo Viên! Toàn bộ máy học sinh khi kết nối vào phòng máy sẽ TỰ ĐỘNG được kích hoạt bản quyền (có xác thực chữ ký số Ed25519 an toàn, chỉ áp dụng cho chế độ Máy Học Sinh). Giáo viên cũng có thể bấm nút 'Kích hoạt máy HS' trong tab 'Hệ thống & Cài đặt' để đồng bộ ngay lập tức.",
       },
       {
         heading: "Cập nhật thông minh (Online GitHub, Cập nhật tất cả máy HS từ máy chủ & Đẩy qua LAN)",

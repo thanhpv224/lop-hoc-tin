@@ -112,6 +112,7 @@ pub struct TeacherServer {
     running: Arc<AtomicBool>,
     broadcasting: Arc<AtomicBool>,
     admin_password: Arc<RwLock<String>>,
+    active_class_folder: Arc<RwLock<String>>,
 }
 
 impl TeacherServer {
@@ -121,7 +122,12 @@ impl TeacherServer {
             running: Arc::new(AtomicBool::new(false)),
             broadcasting: Arc::new(AtomicBool::new(false)),
             admin_password: Arc::new(RwLock::new("LopHocTin@2026".to_string())),
+            active_class_folder: Arc::new(RwLock::new(String::new())),
         }
+    }
+
+    pub async fn set_active_class_folder(&self, label: String) {
+        *self.active_class_folder.write().await = label;
     }
 
     pub async fn set_admin_password(&self, pwd: String) {
@@ -160,6 +166,7 @@ impl TeacherServer {
         let clients = self.clients.clone();
         let running = self.running.clone();
         let admin_pwd = self.admin_password.clone();
+        let active_cls = self.active_class_folder.clone();
 
         // Start single-socket UDP discovery beacon
         let beacon_running = running.clone();
@@ -177,9 +184,19 @@ impl TeacherServer {
                         let c_crypto = crypto.clone();
                         let c_app = app.clone();
                         let c_admin_pwd = admin_pwd.clone();
+                        let c_active_cls = active_cls.clone();
                         let ip = addr.ip().to_string();
                         tokio::spawn(async move {
-                            handle_student_conn(stream, ip, c_crypto, c_clients, c_admin_pwd, c_app).await;
+                            handle_student_conn(
+                                stream,
+                                ip,
+                                c_crypto,
+                                c_clients,
+                                c_admin_pwd,
+                                c_active_cls,
+                                c_app,
+                            )
+                            .await;
                         });
                     }
                     Ok(Err(_)) => break,
@@ -355,6 +372,7 @@ async fn handle_student_conn(
     crypto: CryptoChannel,
     clients: Arc<RwLock<HashMap<String, ConnectedClient>>>,
     admin_password: Arc<RwLock<String>>,
+    active_class_folder: Arc<RwLock<String>>,
     app: AppHandle,
 ) {
     let (mut reader, mut writer) = stream.into_split();
@@ -423,8 +441,21 @@ async fn handle_student_conn(
     clients
         .write()
         .await
-        .insert(client_id.clone(), ConnectedClient { info, tx });
+        .insert(client_id.clone(), ConnectedClient { info, tx: tx.clone() });
     let _ = app.emit("students-changed", ());
+
+    // Auto-sync Teacher's valid license key to Student PC immediately on connect
+    if let Some(teacher_key) = crate::license::get_teacher_shareable_key() {
+        let _ = tx
+            .send(OutgoingMsg {
+                header: PacketHeader {
+                    cmd: "license_sync".to_string(),
+                    payload: serde_json::json!({ "key": teacher_key }),
+                },
+                binary: Arc::new(Vec::new()),
+            })
+            .await;
+    }
 
     // Dedicated writer task per client
     let w_crypto = crypto.clone();
@@ -521,6 +552,82 @@ async fn handle_student_conn(
                     }),
                 );
             }
+            "license_sync_ok" => {
+                let licensee = pkt
+                    .header
+                    .payload
+                    .get("licensee")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Theo Máy Giáo Viên")
+                    .to_string();
+                let _ = app.emit(
+                    "student-license-synced",
+                    serde_json::json!({
+                        "machine_name": machine_name,
+                        "licensee": licensee,
+                    }),
+                );
+            }
+            "student_chat" => {
+                let text = pkt
+                    .header
+                    .payload
+                    .get("text")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let student_name = clients
+                    .read()
+                    .await
+                    .get(&client_id)
+                    .map(|c| c.info.student_name.clone())
+                    .unwrap_or_default();
+                if !text.trim().is_empty() {
+                    let _ = app.emit(
+                        "student-chat-received",
+                        serde_json::json!({
+                            "client_id": client_id,
+                            "machine_name": machine_name,
+                            "student_name": student_name,
+                            "text": text,
+                            "time": now,
+                        }),
+                    );
+                }
+            }
+            "student_issue" => {
+                let category = pkt
+                    .header
+                    .payload
+                    .get("category")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Sự cố khác")
+                    .to_string();
+                let detail = pkt
+                    .header
+                    .payload
+                    .get("detail")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let student_name = clients
+                    .read()
+                    .await
+                    .get(&client_id)
+                    .map(|c| c.info.student_name.clone())
+                    .unwrap_or_default();
+                let _ = app.emit(
+                    "student-issue-reported",
+                    serde_json::json!({
+                        "client_id": client_id,
+                        "machine_name": machine_name,
+                        "student_name": student_name,
+                        "category": category,
+                        "detail": detail,
+                        "time": now,
+                    }),
+                );
+            }
             "work_zip" => {
                 let student_name = clients
                     .read()
@@ -528,9 +635,6 @@ async fn handle_student_conn(
                     .get(&client_id)
                     .map(|c| c.info.student_name.trim().to_string())
                     .unwrap_or_default();
-
-                let root_dest = desktop_dir().join("Bài tập HS làm");
-                let _ = std::fs::create_dir_all(&root_dest);
 
                 let sanitize = |s: &str| -> String {
                     s.chars()
@@ -542,6 +646,14 @@ async fn handle_student_conn(
                         .trim()
                         .to_string()
                 };
+
+                let cls_folder = sanitize(&active_class_folder.read().await);
+                let root_dest = if cls_folder.is_empty() {
+                    desktop_dir().join("Bài tập HS làm")
+                } else {
+                    desktop_dir().join("Bài tập HS làm").join(&cls_folder)
+                };
+                let _ = std::fs::create_dir_all(&root_dest);
 
                 let sub_name = if student_name.is_empty() {
                     sanitize(&machine_name)

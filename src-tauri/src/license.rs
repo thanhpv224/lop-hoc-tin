@@ -54,6 +54,9 @@ struct StoredLicenseState {
     last_seen: String,
     #[serde(default)]
     activated_key: Option<String>,
+    /// Optional Teacher's signed key synced over LAN (valid ONLY in Student mode)
+    #[serde(default)]
+    teacher_synced_key: Option<String>,
     /// Integrity tag against casual editing
     tag: String,
 }
@@ -133,8 +136,8 @@ fn decode_hex32(hex: &str) -> Result<[u8; 32], String> {
     Ok(out)
 }
 
-/// Verifies an activation key string of format: LHTKEY.<payload_b64>.<sig_b64>
-fn verify_key_for_machine(key_str: &str, machine_code: &str) -> Result<LicensePayload, String> {
+/// Verifies ONLY the Ed25519 signature of an activation key (used for Student sync from Teacher).
+fn verify_key_signature_only(key_str: &str) -> Result<LicensePayload, String> {
     let trimmed = key_str.trim();
     let parts: Vec<&str> = trimmed.split('.').collect();
     if parts.len() != 3 || parts[0] != "LHTKEY" {
@@ -157,6 +160,13 @@ fn verify_key_for_machine(key_str: &str, machine_code: &str) -> Result<LicensePa
 
     let payload: LicensePayload = serde_json::from_slice(&payload_bytes)
         .map_err(|_| "Dữ liệu mã kích hoạt không đọc được".to_string())?;
+
+    Ok(payload)
+}
+
+/// Verifies an activation key string of format: LHTKEY.<payload_b64>.<sig_b64> for a specific machine.
+fn verify_key_for_machine(key_str: &str, machine_code: &str) -> Result<LicensePayload, String> {
+    let payload = verify_key_signature_only(key_str)?;
 
     if normalize_mc(&payload.mc) != normalize_mc(machine_code) {
         return Err(format!(
@@ -193,6 +203,7 @@ fn load_or_init_state(mc: &str, today: NaiveDate) -> StoredLicenseState {
         first_seen: today_s.clone(),
         last_seen: today_s.clone(),
         activated_key: None,
+        teacher_synced_key: None,
         tag: compute_tag(&today_s, &today_s, &None, mc),
     };
     let _ = save_state(&st);
@@ -253,7 +264,52 @@ pub fn check_license_status() -> LicenseStatus {
         }
     }
 
-    // 2. Otherwise evaluate 7-day trial
+    // 2. Check Teacher-synced Ed25519 key (valid ONLY when this PC is in Student role)
+    if crate::config::load_app_config().role == "student" {
+        if let Some(ref tkey) = st.teacher_synced_key {
+            if let Ok(payload) = verify_key_signature_only(tkey) {
+                let who_label = if payload.who.is_empty() {
+                    "Theo Máy Giáo Viên".to_string()
+                } else {
+                    format!("{} (Theo Máy GV)", payload.who)
+                };
+                if payload.kind == "lifetime" {
+                    return LicenseStatus {
+                        machine_code: mc,
+                        state: "active".to_string(),
+                        days_left: None,
+                        kind: "Kích hoạt theo Máy Giáo Viên".to_string(),
+                        licensee: who_label,
+                        expiry: None,
+                        message: "Máy học sinh đã được kích hoạt bản quyền theo Máy Giáo Viên.".to_string(),
+                    };
+                }
+                if let Some(ref exp_s) = payload.exp {
+                    if let Ok(exp_d) = NaiveDate::parse_from_str(exp_s, "%Y-%m-%d") {
+                        let ref_date = NaiveDate::parse_from_str(&st.last_seen, "%Y-%m-%d")
+                            .map(|d| d.max(today))
+                            .unwrap_or(today);
+                        let left = (exp_d - ref_date).num_days();
+                        if left >= 0 {
+                            return LicenseStatus {
+                                machine_code: mc,
+                                state: "active".to_string(),
+                                days_left: Some(left),
+                                kind: "Kích hoạt theo Máy Giáo Viên".to_string(),
+                                licensee: who_label,
+                                expiry: Some(exp_s.clone()),
+                                message: format!(
+                                    "Máy học sinh đã kích hoạt theo Máy Giáo Viên — còn {left} ngày (đến {exp_s})."
+                                ),
+                            };
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Otherwise evaluate 7-day trial
     let first = NaiveDate::parse_from_str(&st.first_seen, "%Y-%m-%d").unwrap_or(today);
     let last = NaiveDate::parse_from_str(&st.last_seen, "%Y-%m-%d").unwrap_or(today);
     let effective_today = today.max(last);
@@ -289,6 +345,50 @@ pub fn activate_license_key(key_str: &str) -> Result<LicenseStatus, String> {
     let today = Local::now().date_naive();
     let mut st = load_or_init_state(&mc, today);
     st.activated_key = Some(key_str.trim().to_string());
+    st.tag = compute_tag(&st.first_seen, &st.last_seen, &st.activated_key, &mc);
+    save_state(&st)?;
+    Ok(check_license_status())
+}
+
+/// Returns this Teacher PC's own valid signed activation key so it can be shared with connected Student PCs.
+pub fn get_teacher_shareable_key() -> Option<String> {
+    let mc = get_machine_code();
+    let today = Local::now().date_naive();
+    let st = load_or_init_state(&mc, today);
+    let key = st.activated_key?;
+    let payload = verify_key_for_machine(&key, &mc).ok()?;
+    if payload.kind == "lifetime" {
+        return Some(key);
+    }
+    if let Some(ref exp_s) = payload.exp {
+        if let Ok(exp_d) = NaiveDate::parse_from_str(exp_s, "%Y-%m-%d") {
+            let ref_date = NaiveDate::parse_from_str(&st.last_seen, "%Y-%m-%d")
+                .map(|d| d.max(today))
+                .unwrap_or(today);
+            if (exp_d - ref_date).num_days() >= 0 {
+                return Some(key);
+            }
+        }
+    }
+    None
+}
+
+/// Activates a Student PC using the Teacher PC's Ed25519-signed activation key.
+pub fn activate_from_teacher_key(teacher_key: &str) -> Result<LicenseStatus, String> {
+    let payload = verify_key_signature_only(teacher_key)?;
+    let today = Local::now().date_naive();
+    if payload.kind != "lifetime" {
+        if let Some(ref exp_s) = payload.exp {
+            if let Ok(exp_d) = NaiveDate::parse_from_str(exp_s, "%Y-%m-%d") {
+                if (exp_d - today).num_days() < 0 {
+                    return Err("Bản quyền Máy Giáo Viên đã hết hạn.".to_string());
+                }
+            }
+        }
+    }
+    let mc = get_machine_code();
+    let mut st = load_or_init_state(&mc, today);
+    st.teacher_synced_key = Some(teacher_key.trim().to_string());
     st.tag = compute_tag(&st.first_seen, &st.last_seen, &st.activated_key, &mc);
     save_state(&st)?;
     Ok(check_license_status())

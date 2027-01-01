@@ -97,6 +97,26 @@ pub fn set_input_locked(locked: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Prevents Windows from turning off the display or entering Sleep/Hibernate while the app runs.
+/// Uses zero CPU (pure kernel execution state flag).
+pub fn set_keep_awake(enable: bool) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Power::{
+            SetThreadExecutionState, ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED,
+        };
+        unsafe {
+            if enable {
+                SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
+            } else {
+                SetThreadExecutionState(ES_CONTINUOUS);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = enable;
+}
+
 /// Opens a URL or desktop application cleanly on the student PC.
 pub fn open_target(target: &str) -> Result<(), String> {
     #[cfg(windows)]

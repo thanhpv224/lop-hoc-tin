@@ -127,14 +127,40 @@ export async function createStudentFolders(ids: string[]): Promise<number> {
   return invoke<number>("create_student_folders", { ids });
 }
 
-export async function collectWork(ids: string[], folderName: string): Promise<number> {
+export async function collectWork(
+  ids: string[],
+  folderName: string,
+  classLabel?: string
+): Promise<number> {
   if (!isTauriRuntime()) return ids.length;
-  return invoke<number>("collect_work", { ids, folderName });
+  return invoke<number>("collect_work", {
+    ids,
+    folderName,
+    classLabel: classLabel || null,
+  });
 }
 
 export async function openTeacherCollectFolder(): Promise<string> {
   if (!isTauriRuntime()) return "Desktop\\Bài tập HS làm";
   return invoke<string>("open_teacher_collect_folder");
+}
+
+export async function openStudentFolder(folderName: string): Promise<string> {
+  if (!isTauriRuntime()) return `Desktop\\${folderName}`;
+  return invoke<string>("open_student_folder", { folderName });
+}
+
+export async function studentSubmitWork(folderName = "Bài tập HS làm"): Promise<number> {
+  if (!isTauriRuntime()) return 1;
+  return invoke<number>("student_submit_work", { folderName });
+}
+
+export async function openExternalUrl(target: string): Promise<void> {
+  if (!isTauriRuntime()) {
+    window.open(target, "_blank");
+    return;
+  }
+  await invoke("open_external_url", { target });
 }
 
 export async function startStudentAgent(params: {
@@ -228,6 +254,11 @@ export async function activateLicense(key: string): Promise<LicenseStatus> {
     throw new Error("Chỉ kích hoạt được trên bản cài đặt Desktop (.msi/.exe).");
   }
   return invoke<LicenseStatus>("activate_license", { key });
+}
+
+export async function syncLicenseToStudents(ids: string[]): Promise<number> {
+  if (!isTauriRuntime()) return ids.length;
+  return invoke<number>("sync_license_to_students", { ids });
 }
 
 export async function loadAppConfig(): Promise<AppConfig> {
