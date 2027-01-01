@@ -2,14 +2,38 @@
 // Project: Lớp Học Tin — AI Lesson Planner (CV 5512) + Word/PowerPoint Exporter
 
 import React, { useState } from "react";
-import { FileText, Presentation, Sparkles, X, Loader2 } from "lucide-react";
+import {
+  ExternalLink,
+  Eye,
+  EyeOff,
+  FileText,
+  HelpCircle,
+  Loader2,
+  Presentation,
+  RefreshCw,
+  Sparkles,
+  X,
+} from "lucide-react";
 import {
   aiGenerate,
+  aiListModels,
   exportPowerpointPptx,
   exportWordDocx,
+  openExternalUrl,
   type DocParagraph,
+  type GeminiModelInfo,
   type SlideData,
 } from "../lib/tauri";
+
+const DEFAULT_GEMINI_MODELS: GeminiModelInfo[] = [
+  { id: "gemini-3.8-flash", display_name: "Gemini 3.8 Flash (Mới nhất — Rất mạnh & nhanh)" },
+  { id: "gemini-3.6-flash", display_name: "Gemini 3.6 Flash (Thông minh & nhanh)" },
+  { id: "gemini-3.5-flash-lite", display_name: "Gemini 3.5 Flash-Lite (Siêu nhẹ)" },
+  { id: "gemini-3.1-pro-preview", display_name: "Gemini 3.1 Pro (Chuyên sâu cao cấp)" },
+  { id: "gemini-2.5-flash", display_name: "Gemini 2.5 Flash (Ổn định — Khuyên dùng)" },
+  { id: "gemini-2.5-pro", display_name: "Gemini 2.5 Pro (Chuyên sâu ổn định)" },
+  { id: "gemini-2.5-flash-lite", display_name: "Gemini 2.5 Flash-Lite (Nhẹ)" },
+];
 
 interface LessonAiModalProps {
   apiKey: string;
@@ -37,6 +61,34 @@ export const LessonAiModal: React.FC<LessonAiModalProps> = ({
   const [busy, setBusy] = useState(false);
   const [resultText, setResultText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [showKey, setShowKey] = useState(false);
+  const [showApiGuide, setShowApiGuide] = useState(false);
+  const [modelsList, setModelsList] = useState<GeminiModelInfo[]>(DEFAULT_GEMINI_MODELS);
+  const [loadingModels, setLoadingModels] = useState(false);
+
+  const handleRefreshModels = async () => {
+    if (!apiKey.trim()) {
+      onNotify("Hãy nhập Gemini API Key trước rồi bấm cập nhật danh sách mô hình!");
+      return;
+    }
+    setLoadingModels(true);
+    try {
+      const live = await aiListModels(apiKey);
+      if (live.length > 0) {
+        setModelsList(live);
+        if (!live.some((m) => m.id === model)) {
+          setModel(live[0].id);
+        }
+        onNotify(`Đã tải ${live.length} mô hình Gemini mới nhất từ tài khoản của bạn!`);
+      } else {
+        onNotify("Không tìm thấy mô hình nào khả dụng cho khóa API này.");
+      }
+    } catch (err) {
+      onNotify(String(err));
+    } finally {
+      setLoadingModels(false);
+    }
+  };
 
   const handleGenerate = async () => {
     setBusy(true);
@@ -165,31 +217,114 @@ IV. HƯỚNG DẪN TỰ HỌC VÀ ĐÁNH GIÁ`;
           {/* Left Form */}
           <div className="md:col-span-5 border-r border-slate-200 dark:border-slate-800 p-5 overflow-y-auto space-y-3.5 bg-slate-50/70 dark:bg-slate-950/30">
             <div>
-              <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
-                Gemini API Key (lấy miễn phí tại aistudio.google.com)
-              </label>
-              <input
-                type="password"
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder="AIzaSy..."
-                className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
-              />
+              <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
+                <label className="text-xs font-bold text-slate-600 dark:text-slate-400 flex items-center gap-1 flex-wrap">
+                  <span>Gemini API Key (lấy miễn phí tại</span>
+                  <button
+                    type="button"
+                    onClick={() => void openExternalUrl("https://aistudio.google.com/apikey")}
+                    className="text-blue-600 dark:text-cyan-400 hover:underline inline-flex items-center gap-0.5 font-extrabold"
+                    title="Bấm để mở trang lấy Gemini API Key miễn phí"
+                  >
+                    aistudio.google.com <ExternalLink className="w-3 h-3" />
+                  </button>
+                  <span>)</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowApiGuide((v) => !v)}
+                  className="px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 text-[10.5px] font-bold inline-flex items-center gap-1"
+                  title="Xem hướng dẫn từng bước lấy Gemini API Key miễn phí"
+                >
+                  <HelpCircle className="w-3 h-3" /> Hướng dẫn
+                </button>
+              </div>
+              <div className="relative">
+                <input
+                  type={showKey ? "text" : "password"}
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  placeholder="AIzaSy..."
+                  className="w-full pl-3 pr-9 py-2 rounded-xl text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowKey((v) => !v)}
+                  title={showKey ? "Ẩn API Key" : "Hiện API Key"}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600"
+                >
+                  {showKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+
+              {showApiGuide && (
+                <div className="mt-2 p-3 rounded-2xl bg-blue-50/90 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-[11px] text-slate-700 dark:text-slate-200 space-y-1.5">
+                  <div className="flex items-center justify-between font-bold text-blue-800 dark:text-cyan-300">
+                    <span>Hướng dẫn lấy Gemini API Key miễn phí (4 bước):</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowApiGuide(false)}
+                      className="text-slate-400 hover:text-slate-700"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <ol className="list-decimal pl-4 space-y-1 leading-relaxed">
+                    <li>
+                      Bấm vào{" "}
+                      <button
+                        type="button"
+                        onClick={() => void openExternalUrl("https://aistudio.google.com/apikey")}
+                        className="text-blue-600 dark:text-cyan-400 font-bold underline"
+                      >
+                        aistudio.google.com/apikey
+                      </button>{" "}
+                      và đăng nhập bằng tài khoản <strong>Gmail</strong> của thầy/cô.
+                    </li>
+                    <li>
+                      Bấm nút xanh <strong>Create API key</strong> (Tạo khóa API) → chọn <strong>Create API key in new project</strong>.
+                    </li>
+                    <li>
+                      Chờ 2 giây hiện ra chuỗi bắt đầu bằng <code>AIzaSy...</code> → bấm nút <strong>Copy</strong>.
+                    </li>
+                    <li>
+                      Quay lại đây, dán (<code>Ctrl+V</code>) vào ô <strong>Gemini API Key</strong> phía trên. Phần mềm sẽ tự động lưu lại cho những lần soạn giáo án sau!
+                    </li>
+                  </ol>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
-                  Mô hình AI
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-bold text-slate-600 dark:text-slate-400">
+                    Mô hình AI
+                  </label>
+                  <button
+                    type="button"
+                    disabled={loadingModels}
+                    onClick={() => void handleRefreshModels()}
+                    title="Tải danh sách mô hình Gemini mới nhất từ Google bằng API Key của bạn"
+                    className="text-[10px] font-bold text-blue-600 dark:text-cyan-400 hover:underline inline-flex items-center gap-0.5 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${loadingModels ? "animate-spin" : ""}`} />
+                    {loadingModels ? "Đang tải..." : "Tải mới nhất"}
+                  </button>
+                </div>
                 <select
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
                 >
-                  <option value="gemini-2.5-flash">gemini-2.5-flash (Nhanh)</option>
-                  <option value="gemini-2.5-pro">gemini-2.5-pro (Chuyên sâu)</option>
-                  <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+                  {!modelsList.some((m) => m.id === model) && (
+                    <option value={model}>{model}</option>
+                  )}
+                  {modelsList.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.display_name}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div>

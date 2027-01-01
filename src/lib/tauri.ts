@@ -236,6 +236,16 @@ export async function aiGenerate(
   return invoke<string>("ai_generate", { apiKey, model, prompt });
 }
 
+export interface GeminiModelInfo {
+  id: string;
+  display_name: string;
+}
+
+export async function aiListModels(apiKey: string): Promise<GeminiModelInfo[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<GeminiModelInfo[]>("ai_list_models", { apiKey });
+}
+
 export async function exportWordDocx(
   folder: string,
   filename: string,

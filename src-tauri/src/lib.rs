@@ -64,7 +64,7 @@ fn get_system_info(state: State<'_, AppState>) -> SystemInfo {
 
     SystemInfo {
         app_name: "Lớp Học Tin".to_string(),
-        version: "3.0.2".to_string(),
+        version: "3.0.3".to_string(),
         author: "Phạm Văn Thành (thanhpv)".to_string(),
         local_ip,
         hostname,
@@ -604,6 +604,11 @@ async fn ai_generate(api_key: String, model: String, prompt: String) -> Result<S
 }
 
 #[tauri::command]
+async fn ai_list_models(api_key: String) -> Result<Vec<ai::GeminiModelInfo>, String> {
+    ai::list_gemini_models(&api_key).await
+}
+
+#[tauri::command]
 fn export_word_docx(
     folder: String,
     filename: String,
@@ -769,6 +774,7 @@ pub fn run() {
             student_raise_hand,
             student_send_event,
             ai_generate,
+            ai_list_models,
             export_word_docx,
             export_powerpoint_pptx,
         ])
