@@ -79,6 +79,8 @@ export const ExamCv7991Modal: React.FC<ExamCv7991ModalProps> = ({
   // Live LAN exam state
   const [lanExamRunning, setLanExamRunning] = useState(false);
   const [lanMinutes, setLanMinutes] = useState(15);
+  const [shuffleExam, setShuffleExam] = useState(true);
+  const [safeExam, setSafeExam] = useState(true);
   const [submissions, setSubmissions] = useState<ExamSubmission[]>([]);
 
   useEffect(() => {
@@ -230,6 +232,8 @@ export const ExamCv7991Modal: React.FC<ExamCv7991ModalProps> = ({
     await sendClassroomCommand(targetIds, "exam_start", {
       title: examTitle,
       minutes: lanMinutes,
+      shuffle: shuffleExam,
+      safe_mode: safeExam,
       questions: mcqs.map((q) => ({
         id: q.id,
         prompt: q.prompt,
@@ -237,7 +241,11 @@ export const ExamCv7991Modal: React.FC<ExamCv7991ModalProps> = ({
         answerIndex: q.answerIndex ?? 0,
       })),
     });
-    onNotify(`Đã phát đề kiểm tra (${mcqs.length} câu, ${lanMinutes} phút) xuống ${targetIds.length} máy!`);
+    onNotify(
+      `Đã phát đề kiểm tra (${mcqs.length} câu, ${lanMinutes} phút${
+        shuffleExam ? ", trộn đề riêng từng máy" : ""
+      }${safeExam ? ", Phòng thi an toàn" : ""}) xuống ${targetIds.length} máy!`
+    );
   };
 
   const handleStopLanExam = async () => {
@@ -410,6 +418,26 @@ export const ExamCv7991Modal: React.FC<ExamCv7991ModalProps> = ({
                       onChange={(e) => setLanMinutes(Number(e.target.value))}
                       className="mt-1 w-24 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm font-bold"
                     />
+                  </div>
+                  <div className="flex flex-col gap-1.5 text-xs">
+                    <label className="flex items-center gap-1.5 font-semibold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={shuffleExam}
+                        onChange={(e) => setShuffleExam(e.target.checked)}
+                        className="rounded text-blue-600"
+                      />
+                      🔀 Trộn câu hỏi &amp; đáp án riêng cho từng máy
+                    </label>
+                    <label className="flex items-center gap-1.5 font-semibold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={safeExam}
+                        onChange={(e) => setSafeExam(e.target.checked)}
+                        className="rounded text-rose-600"
+                      />
+                      🛡️ Phòng thi an toàn (cảnh báo rời cửa sổ &amp; chống copy)
+                    </label>
                   </div>
                 </div>
 

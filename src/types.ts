@@ -13,6 +13,7 @@ export interface StudentInfo {
   muted: boolean;
   hand_raised: boolean;
   broadcasting: boolean;
+  active_app?: string;
   thumbnail_b64: string | null;
   last_seen: string;
 }

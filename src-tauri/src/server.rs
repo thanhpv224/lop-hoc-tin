@@ -92,6 +92,7 @@ pub struct StudentInfo {
     pub muted: bool,
     pub hand_raised: bool,
     pub broadcasting: bool,
+    pub active_app: String,
     pub thumbnail_b64: Option<String>,
     pub last_seen: String,
 }
@@ -113,6 +114,7 @@ pub struct TeacherServer {
     broadcasting: Arc<AtomicBool>,
     admin_password: Arc<RwLock<String>>,
     active_class_folder: Arc<RwLock<String>>,
+    showcase_source_id: Arc<RwLock<Option<String>>>,
 }
 
 impl TeacherServer {
@@ -123,11 +125,79 @@ impl TeacherServer {
             broadcasting: Arc::new(AtomicBool::new(false)),
             admin_password: Arc::new(RwLock::new("LopHocTin@2026".to_string())),
             active_class_folder: Arc::new(RwLock::new(String::new())),
+            showcase_source_id: Arc::new(RwLock::new(None)),
         }
     }
 
     pub async fn set_active_class_folder(&self, label: String) {
         *self.active_class_folder.write().await = label;
+    }
+
+    pub async fn get_showcase_source(&self) -> Option<String> {
+        self.showcase_source_id.read().await.clone()
+    }
+
+    /// Broadcasts 1 chosen Student PC's live HD screen to ALL other Student PCs (Student Showcase).
+    pub async fn start_student_showcase(&self, app: AppHandle, source_id: String) -> Result<(), String> {
+        // Stop Teacher screen broadcast if running
+        self.broadcasting.store(false, Ordering::SeqCst);
+
+        // Stop previous showcase source if any
+        if let Some(prev) = self.showcase_source_id.write().await.replace(source_id.clone()) {
+            if prev != source_id {
+                let _ = self
+                    .send_command(&[prev], "watch_hd", serde_json::json!({ "on": false }), Vec::new())
+                    .await;
+            }
+        }
+
+        // Start fast HD stream from source student
+        let _ = self
+            .send_command(
+                &[source_id.clone()],
+                "watch_hd",
+                serde_json::json!({ "on": true, "fast": true }),
+                Vec::new(),
+            )
+            .await;
+
+        {
+            let mut map = self.clients.write().await;
+            for (id, c) in map.iter_mut() {
+                c.info.broadcasting = id != &source_id;
+            }
+        }
+        let _ = app.emit("students-changed", ());
+        Ok(())
+    }
+
+    pub async fn stop_student_showcase(&self, app: AppHandle) {
+        let prev = self.showcase_source_id.write().await.take();
+        if let Some(src_id) = prev {
+            let _ = self
+                .send_command(&[src_id], "watch_hd", serde_json::json!({ "on": false }), Vec::new())
+                .await;
+        }
+        let targets: Vec<mpsc::Sender<OutgoingMsg>> = {
+            let mut map = self.clients.write().await;
+            map.values_mut()
+                .map(|c| {
+                    c.info.broadcasting = false;
+                    c.tx.clone()
+                })
+                .collect()
+        };
+        let stop_msg = OutgoingMsg {
+            header: PacketHeader {
+                cmd: "broadcast_stop".to_string(),
+                payload: serde_json::json!({}),
+            },
+            binary: Arc::new(Vec::new()),
+        };
+        for tx in targets {
+            let _ = tx.send(stop_msg.clone()).await;
+        }
+        let _ = app.emit("students-changed", ());
     }
 
     pub async fn set_admin_password(&self, pwd: String) {
@@ -167,6 +237,7 @@ impl TeacherServer {
         let running = self.running.clone();
         let admin_pwd = self.admin_password.clone();
         let active_cls = self.active_class_folder.clone();
+        let showcase_src = self.showcase_source_id.clone();
 
         // Start single-socket UDP discovery beacon
         let beacon_running = running.clone();
@@ -185,6 +256,7 @@ impl TeacherServer {
                         let c_app = app.clone();
                         let c_admin_pwd = admin_pwd.clone();
                         let c_active_cls = active_cls.clone();
+                        let c_showcase = showcase_src.clone();
                         let ip = addr.ip().to_string();
                         tokio::spawn(async move {
                             handle_student_conn(
@@ -194,6 +266,7 @@ impl TeacherServer {
                                 c_clients,
                                 c_admin_pwd,
                                 c_active_cls,
+                                c_showcase,
                                 c_app,
                             )
                             .await;
@@ -373,6 +446,7 @@ async fn handle_student_conn(
     clients: Arc<RwLock<HashMap<String, ConnectedClient>>>,
     admin_password: Arc<RwLock<String>>,
     active_class_folder: Arc<RwLock<String>>,
+    showcase_source_id: Arc<RwLock<Option<String>>>,
     app: AppHandle,
 ) {
     let (mut reader, mut writer) = stream.into_split();
@@ -434,6 +508,7 @@ async fn handle_student_conn(
         muted: false,
         hand_raised: false,
         broadcasting: false,
+        active_app: String::new(),
         thumbnail_b64: None,
         last_seen: Local::now().format("%H:%M:%S").to_string(),
     };
@@ -477,8 +552,16 @@ async fn handle_student_conn(
         match pkt.header.cmd.as_str() {
             "thumb" => {
                 let b64 = B64.encode(&pkt.binary);
+                let active_app = pkt
+                    .header
+                    .payload
+                    .get("active_app")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
                 if let Some(c) = clients.write().await.get_mut(&client_id) {
                     c.info.thumbnail_b64 = Some(b64);
+                    c.info.active_app = active_app;
                     c.info.last_seen = now;
                 }
                 let _ = app.emit("students-changed", ());
@@ -489,6 +572,33 @@ async fn handle_student_conn(
                     "student-hd-frame",
                     serde_json::json!({ "id": client_id, "b64": b64 }),
                 );
+                // If this student is the active Student Showcase source, relay frame to all other students
+                let is_showcase = showcase_source_id
+                    .read()
+                    .await
+                    .as_deref()
+                    .map(|s| s == client_id)
+                    .unwrap_or(false);
+                if is_showcase {
+                    let frame_arc = Arc::new(pkt.binary);
+                    let others: Vec<mpsc::Sender<OutgoingMsg>> = clients
+                        .read()
+                        .await
+                        .iter()
+                        .filter(|(id, _)| *id != &client_id)
+                        .map(|(_, c)| c.tx.clone())
+                        .collect();
+                    let msg = OutgoingMsg {
+                        header: PacketHeader {
+                            cmd: "broadcast_frame".to_string(),
+                            payload: serde_json::json!({ "from_student": machine_name }),
+                        },
+                        binary: frame_arc,
+                    };
+                    for tx in others {
+                        let _ = tx.try_send(msg.clone());
+                    }
+                }
             }
             "verify_admin_pwd" => {
                 let candidate = pkt

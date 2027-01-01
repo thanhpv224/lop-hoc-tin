@@ -3,8 +3,8 @@
 // Author: thanhpv
 
 use crate::control::{
-    apply_web_app_policy, get_primary_mac_address, inject_remote_input, open_target, power_action,
-    set_input_locked, set_internet_blocked,
+    apply_web_app_policy, cleanup_student_apps, get_foreground_app_name, get_primary_mac_address,
+    inject_remote_input, open_target, power_action, set_input_locked, set_internet_blocked,
 };
 use crate::discovery::discover_teacher;
 use crate::files::{desktop_dir, zip_folder_to_bytes};
@@ -149,6 +149,7 @@ impl StudentAgent {
                             }
                             tokio::time::sleep(Duration::from_millis(delay_ms)).await;
                         } else {
+                            let active_app = get_foreground_app_name();
                             if let Ok(Ok(jpg)) =
                                 tokio::task::spawn_blocking(|| capture_jpeg(480, 70)).await
                             {
@@ -156,7 +157,7 @@ impl StudentAgent {
                                     .try_send((
                                         PacketHeader {
                                             cmd: "thumb".to_string(),
-                                            payload: serde_json::json!({}),
+                                            payload: serde_json::json!({ "active_app": active_app }),
                                         },
                                         jpg,
                                     ))
@@ -451,6 +452,13 @@ impl StudentAgent {
                         }
                         "checkin_stop" => {
                             let _ = app.emit("student-checkin-stop", ());
+                        }
+                        "cleanup_apps" => {
+                            let _ = tokio::task::spawn_blocking(cleanup_student_apps).await;
+                            let _ = app.emit(
+                                "teacher-message",
+                                "Giáo viên đã dọn dẹp các ứng dụng thực hành cuối tiết.",
+                            );
                         }
                         "shutdown" => {
                             let _ = power_action(false);

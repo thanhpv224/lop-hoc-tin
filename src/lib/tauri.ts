@@ -163,6 +163,39 @@ export async function openExternalUrl(target: string): Promise<void> {
   await invoke("open_external_url", { target });
 }
 
+export async function saveAppData(name: string, data: unknown): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    await invoke("save_app_data", { name, content: JSON.stringify(data) });
+  } catch {
+    // ignore background persistence failure
+  }
+}
+
+export async function loadAppData<T>(name: string): Promise<T | null> {
+  if (!isTauriRuntime()) return null;
+  try {
+    const raw = await invoke<string | null>("load_app_data", { name });
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function toggleStudentShowcase(sourceId: string | null): Promise<boolean> {
+  if (!isTauriRuntime()) return Boolean(sourceId);
+  return invoke<boolean>("toggle_student_showcase", { sourceId });
+}
+
+export async function saveStudentSnapshot(
+  classLabel: string,
+  machineName: string,
+  b64Jpeg: string
+): Promise<string> {
+  if (!isTauriRuntime()) return `Desktop\\MinhChung_LopHocTin\\${machineName}.jpg`;
+  return invoke<string>("save_student_snapshot", { classLabel, machineName, b64Jpeg });
+}
+
 export async function startStudentAgent(params: {
   teacherIp: string;
   port: number;

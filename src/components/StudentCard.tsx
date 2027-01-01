@@ -124,6 +124,16 @@ export const StudentCard: React.FC<StudentCardProps> = ({
           )}
         </div>
 
+        {/* Active App Pill (bottom-left of screen preview) */}
+        {student.online && student.active_app && (
+          <div
+            title={`Ứng dụng đang mở: ${student.active_app}`}
+            className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-slate-900/75 text-cyan-200 text-[10px] font-semibold backdrop-blur-sm max-w-[68%] truncate"
+          >
+            {student.active_app}
+          </div>
+        )}
+
         {/* Quick zoom button on hover */}
         <button
           type="button"

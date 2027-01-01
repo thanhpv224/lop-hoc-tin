@@ -97,6 +97,65 @@ pub fn set_input_locked(locked: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Reads the currently focused window title on Windows (pure Win32 API, <0.05ms, zero process spawning)
+/// and returns a short friendly app label for the Teacher monitor card.
+pub fn get_foreground_app_name() -> String {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowTextW};
+        unsafe {
+            let hwnd = GetForegroundWindow();
+            if hwnd.is_null() {
+                return String::new();
+            }
+            let mut buf = [0u16; 256];
+            let len = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
+            if len <= 0 {
+                return String::new();
+            }
+            let title = String::from_utf16_lossy(&buf[..len as usize]).trim().to_string();
+            if title.is_empty() {
+                return String::new();
+            }
+            let lower = title.to_lowercase();
+            let friendly = if lower.contains("word") {
+                "Word"
+            } else if lower.contains("excel") {
+                "Excel"
+            } else if lower.contains("powerpoint") {
+                "PowerPoint"
+            } else if lower.contains("chrome") {
+                "Chrome"
+            } else if lower.contains("edge") {
+                "Edge"
+            } else if lower.contains("firefox") {
+                "Firefox"
+            } else if lower.contains("scratch") {
+                "Scratch"
+            } else if lower.contains("paint") {
+                "Paint"
+            } else if lower.contains("notepad") {
+                "Notepad"
+            } else if lower.contains("visual studio code") {
+                "VS Code"
+            } else if lower.contains("python") || lower.contains("idle") {
+                "Python"
+            } else if lower.contains("lớp học tin") {
+                "Lớp Học Tin"
+            } else {
+                ""
+            };
+            if !friendly.is_empty() {
+                return friendly.to_string();
+            }
+            let short: String = title.chars().take(22).collect();
+            return short;
+        }
+    }
+    #[cfg(not(windows))]
+    String::new()
+}
+
 /// Prevents Windows from turning off the display or entering Sleep/Hibernate while the app runs.
 /// Uses zero CPU (pure kernel execution state flag).
 pub fn set_keep_awake(enable: bool) {
@@ -115,6 +174,38 @@ pub fn set_keep_awake(enable: bool) {
     }
     #[cfg(not(windows))]
     let _ = enable;
+}
+
+/// Closes common student practice apps cleanly at the end of a class period (no CMD flash).
+pub fn cleanup_student_apps() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        let targets = [
+            "WINWORD.EXE",
+            "EXCEL.EXE",
+            "POWERPNT.EXE",
+            "MSACCESS.EXE",
+            "mspaint.exe",
+            "notepad.exe",
+            "wordpad.exe",
+            "chrome.exe",
+            "msedge.exe",
+            "firefox.exe",
+            "Scratch 3.exe",
+            "Code.exe",
+            "pythonw.exe",
+            "calc.exe",
+        ];
+        for app in targets {
+            let _ = Command::new("taskkill")
+                .args(["/F", "/IM", app])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output();
+        }
+    }
+    Ok(())
 }
 
 /// Opens a URL or desktop application cleanly on the student PC (no black CMD window).

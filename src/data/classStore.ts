@@ -54,6 +54,28 @@ export interface LabUsageLog {
   records: AttendanceRecord[];
 }
 
+export interface GradeEntry {
+  id: string;
+  date: string;
+  className: string;
+  machineName: string;
+  studentName: string;
+  kind: "exam" | "star" | "work";
+  value: number; // exam score (0-10), stars count, or file count
+  label: string;
+}
+
+export interface MaintenanceTicket {
+  id: string;
+  date: string;
+  time: string;
+  machineName: string;
+  studentName: string;
+  category: string;
+  detail: string;
+  status: "pending" | "resolved";
+}
+
 export interface LabClassStore {
   teachers: LabTeacher[];
   activeTeacherId: string;
@@ -61,6 +83,8 @@ export interface LabClassStore {
   activeClassId: string;
   activeShift: string;
   logs: LabUsageLog[];
+  gradeEntries?: GradeEntry[];
+  maintenanceTickets?: MaintenanceTicket[];
 }
 
 const STORAGE_KEY = "lht_lab_classes_v2";
@@ -127,6 +151,8 @@ export function createDefaultLabStore(): LabClassStore {
     activeClassId: "cls_6a1",
     activeShift: "Cả lớp",
     logs: [],
+    gradeEntries: [],
+    maintenanceTickets: [],
   };
 }
 
@@ -148,6 +174,10 @@ export function loadLabClassStore(): LabClassStore {
           activeClassId: parsed.activeClassId || parsed.classes[0].id,
           activeShift: parsed.activeShift || "Cả lớp",
           logs: Array.isArray(parsed.logs) ? parsed.logs : [],
+          gradeEntries: Array.isArray(parsed.gradeEntries) ? parsed.gradeEntries : [],
+          maintenanceTickets: Array.isArray(parsed.maintenanceTickets)
+            ? parsed.maintenanceTickets
+            : [],
         };
       }
     }

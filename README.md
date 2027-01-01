@@ -1,4 +1,4 @@
-# Lớp Học Tin (v2.3.1)
+# Lớp Học Tin (v3.0.0)
 
 **Phần mềm quản lý phòng máy & giảng dạy Tin học mạng LAN hiện đại**  
 Tác giả: **Phạm Văn Thành (`thanhpv`)** • SĐT/Zalo: **0962999920** • Đơn vị công tác: **Cty CP Mía Đường Lam Sơn**  
@@ -21,12 +21,13 @@ Bản quyền © 2026 Phạm Văn Thành (`thanhpv`). Phần mềm cung cấp **
 
 ---
 
-## Danh sách tính năng đầy đủ (v2.3.1)
+## Danh sách tính năng đầy đủ (v3.0.0)
 
 ### 1. Giám sát & Điều khiển phòng máy
-- **Giám sát trực tiếp:** Lưới màn hình thu nhỏ toàn phòng máy, tùy chỉnh cỡ thẻ, tìm kiếm nhanh theo tên máy / họ tên học sinh / IP, cảnh báo ngay bằng âm thanh khi có máy học sinh bị ngắt kết nối đột ngột.
+- **Giám sát trực tiếp thông minh:** Lưới màn hình thu nhỏ toàn phòng máy, **hiển thị trực tiếp tên ứng dụng học sinh đang mở** (Word, Excel, Chrome, Scratch, Paint...) ngay trên từng thẻ máy, 3 nút biểu tượng thao tác nhanh (Nhắn tin / Khóa chuột phím / Mở chuột phím), tùy chỉnh cỡ thẻ, tìm kiếm nhanh, **chụp ảnh minh chứng Full HD** lưu về `Desktop\MinhChung_LopHocTin`, và cảnh báo bằng âm thanh khi có máy bị ngắt kết nối đột ngột.
 - **Xem HD & Điều khiển từ xa Full HD:** Truyền hình ảnh sắc nét **1920px (JPEG q90, lọc CatmullRom)**, con trỏ chuột mũi tên chuẩn Windows, hỗ trợ chuột trái/phải/cuộn, gõ phím tiếng Việt và các tổ hợp phím nhanh (`Ctrl+C`, `Ctrl+V`, `Alt+Tab`, `Win`).
-- **Trình chiếu màn hình giáo viên:** Phát màn hình máy giáo viên tới cả lớp hoặc từng nhóm máy, dừng chiếu thoát ngay lập tức.
+- **Trình chiếu 2 chiều (Giáo viên ↔ Học sinh mẫu):** Phát màn hình máy giáo viên tới cả lớp, hoặc bấm **Chiếu máy HS** để chiếu trực tiếp màn hình Full HD của 1 học sinh làm bài mẫu lên toàn bộ các máy còn lại trong phòng.
+- **Dọn ứng dụng cuối tiết (1 chạm):** Đóng sạch các ứng dụng thực hành đang mở (Word, Excel, Paint, Chrome, Scratch...) để chuẩn bị phòng máy cho tiết học tiếp theo.
 - **Khóa máy & Khóa chuột/bàn phím:**
   - *Khóa máy*: phủ màn hình chờ hiện đại có đồng hồ số lớn.
   - *Khóa chuột phím*: giữ nguyên màn hình bài học nhưng đóng băng chuột & bàn phím để học sinh tập trung nghe giảng.
@@ -37,7 +38,7 @@ Bản quyền © 2026 Phạm Văn Thành (`thanhpv`). Phần mềm cung cấp **
 
 ### 2. Học tập, Kiểm tra & Tài liệu - Bài Tập
 - **Soạn giáo án AI (Công văn 5512):** Tích hợp Gemini AI soạn giáo án tự động và xuất thẳng tệp **Word (`.docx`)** & **PowerPoint (`.pptx`)** thuần Rust (không cần cài MS Office).
-- **Kiểm tra định kỳ chuẩn Công văn 7991 & Thi LAN:** Quản lý ngân hàng câu hỏi, sinh câu hỏi bằng AI, xuất Đề + Ma trận đặc tả + Đáp án chuẩn CV 7991 (`.docx`), tổ chức **Thi trắc nghiệm LAN trực tiếp** chấm điểm tức thì.
+- **Kiểm tra định kỳ chuẩn Công văn 7991, Phòng thi an toàn & Bảng điểm tổng hợp:** Quản lý ngân hàng câu hỏi, sinh câu hỏi bằng AI, xuất Đề + Ma trận đặc tả + Đáp án chuẩn CV 7991 (`.docx`), tổ chức **Thi LAN trực tiếp** có **tự động trộn câu hỏi & đáp án riêng cho từng máy** + **Chế độ Phòng thi an toàn** (chống copy, cảnh báo rời cửa sổ thi), và **Bảng điểm đánh giá quá trình** tự tổng hợp chuyên cần, điểm thi, sao thưởng, bài nộp — xuất Excel cho SMAS/VnEdu.
 - **Kho Trò chơi học tập & Tương tác lớp học:** Trò chơi đố vui Tin học LAN có bảng xếp hạng, **Gọi ngẫu nhiên 4 kiểu hoạt họa đồng bộ lên toàn bộ màn hình học sinh** (*Vòng quay may mắn*, *Đua tên lửa*, *Máy quay số*, *Lật thẻ bí ẩn*), **Đặt đồng hồ đếm ngược giờ thực hành**, **Ghim liên kết học tập**, **Tặng sao khen thưởng (⭐)** và **Hộp thư Hỏi đáp & Báo lỗi máy** từ học sinh.
 - **Tài liệu - Bài Tập (hỗ trợ chuẩn cả Desktop OneDrive):**
   - **Tạo thư mục HS**: tạo đồng loạt `Desktop\Tài liệu học` và `Desktop\Bài tập HS làm` trên máy học sinh.
@@ -49,6 +50,7 @@ Bản quyền © 2026 Phạm Văn Thành (`thanhpv`). Phần mềm cung cấp **
 - **Quản lý Lớp & Nhập nhanh từ Excel/CSV:** Lưu dữ liệu bền vững (có Sao lưu/Khôi phục `.json`), hỗ trợ **Dán trực tiếp cột Họ tên từ Excel / SMAS / VnEdu**, nhập/xuất Excel CSV chuẩn tiếng Việt.
 - **Chia ca / Nhóm thực hành & Xếp máy tự động:** Hỗ trợ xếp **1 HS/máy** hoặc **2 HS ngồi chung 1 máy**, chia tự động thành **2–3 Ca/Nhóm** (`Ca 1`, `Ca 2`, `Nhóm 1`, `Nhóm 2`...) với số máy độc lập từ `MAY-01`; lưới giám sát, sơ đồ phòng máy và thư mục thu bài tự động cập nhật theo Lớp & Ca đang chọn.
 - **Điểm danh 2 chế độ (Tự động LAN & Trực tiếp trên máy học sinh) + Sổ sử dụng phòng máy:** Nút **Điểm danh** bố trí ngay ngoài màn hình chính — hỗ trợ điểm danh tự động 1 chạm theo máy Online LAN hoặc gửi **Phiếu Điểm Danh** lên màn hình máy học sinh để các em tự xác nhận họ tên & có mặt theo thời gian thực, lưu lịch sử và **Xuất Sổ sử dụng phòng máy ra Excel (`.csv`)**.
+- **Lưu dữ liệu bền vững `%APPDATA%` & Bảng theo dõi Bảo trì thiết bị:** Toàn bộ dữ liệu lớp học, điểm danh, bảng điểm và phiếu bảo trì tự lưu an toàn tại `%APPDATA%\vn.thanhpv.lophoc-tin\data\` (không mất khi dọn bộ nhớ tạm); tự động tổng hợp báo lỗi phần cứng từ học sinh vào **Bảng theo dõi Bảo trì máy** (*Chờ sửa / Đã sửa*) và xuất báo cáo Excel.
 - **Sơ đồ phòng máy trực quan:** Hỗ trợ bố cục **Lưới (Hàng × Cột)** và **Vòng cung chữ U** (tùy chỉnh số máy từng cạnh Trái / Đáy / Phải).
 
 ### 4. Bàn học số hiện đại trên Máy Học Sinh

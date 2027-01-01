@@ -64,7 +64,7 @@ fn get_system_info(state: State<'_, AppState>) -> SystemInfo {
 
     SystemInfo {
         app_name: "Lớp Học Tin".to_string(),
-        version: "2.3.1".to_string(),
+        version: "3.0.0".to_string(),
         author: "Phạm Văn Thành (thanhpv)".to_string(),
         local_ip,
         hostname,
@@ -334,6 +334,105 @@ async fn sync_license_to_students(
             Vec::new(),
         )
         .await)
+}
+
+#[tauri::command]
+fn save_app_data(name: String, content: String) -> Result<(), String> {
+    let safe = name.trim();
+    if safe.is_empty()
+        || !safe
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        return Err("Tên kho dữ liệu không hợp lệ".to_string());
+    }
+    let base = std::env::var("APPDATA")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::env::temp_dir());
+    let dir = base.join("vn.thanhpv.lophoc-tin").join("data");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let tmp = dir.join(format!("{safe}.json.tmp"));
+    let final_path = dir.join(format!("{safe}.json"));
+    fs::write(&tmp, content.as_bytes()).map_err(|e| e.to_string())?;
+    let _ = fs::rename(&tmp, &final_path).or_else(|_| {
+        fs::write(&final_path, content.as_bytes())
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn load_app_data(name: String) -> Result<Option<String>, String> {
+    let safe = name.trim();
+    if safe.is_empty()
+        || !safe
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        return Ok(None);
+    }
+    let base = std::env::var("APPDATA")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::env::temp_dir());
+    let path = base
+        .join("vn.thanhpv.lophoc-tin")
+        .join("data")
+        .join(format!("{safe}.json"));
+    if !path.exists() {
+        return Ok(None);
+    }
+    fs::read_to_string(&path).map(Some).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn toggle_student_showcase(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    source_id: Option<String>,
+) -> Result<bool, String> {
+    let current = state.teacher.get_showcase_source().await;
+    match source_id {
+        Some(id) if current.as_deref() != Some(id.as_str()) => {
+            state.teacher.start_student_showcase(app, id).await?;
+            Ok(true)
+        }
+        _ => {
+            state.teacher.stop_student_showcase(app).await;
+            Ok(false)
+        }
+    }
+}
+
+#[tauri::command]
+fn save_student_snapshot(
+    class_label: String,
+    machine_name: String,
+    b64_jpeg: String,
+) -> Result<String, String> {
+    let bytes = B64
+        .decode(b64_jpeg.trim())
+        .map_err(|e| format!("Dữ liệu ảnh không hợp lệ: {e}"))?;
+    let sanitize = |s: &str| -> String {
+        s.chars()
+            .map(|c| match c {
+                '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
+                _ => c,
+            })
+            .collect::<String>()
+            .trim()
+            .to_string()
+    };
+    let cls = sanitize(&class_label);
+    let mach = sanitize(&machine_name);
+    let dir = if cls.is_empty() {
+        files::desktop_dir().join("MinhChung_LopHocTin")
+    } else {
+        files::desktop_dir().join("MinhChung_LopHocTin").join(&cls)
+    };
+    fs::create_dir_all(&dir).map_err(|e| format!("Không tạo được thư mục minh chứng: {e}"))?;
+    let ts = chrono::Local::now().format("%Y%m%d_%H%M%S");
+    let file_path = dir.join(format!("{}_{}.jpg", if mach.is_empty() { "HocSinh" } else { &mach }, ts));
+    fs::write(&file_path, &bytes).map_err(|e| format!("Không lưu được ảnh: {e}"))?;
+    Ok(file_path.to_string_lossy().to_string())
 }
 
 #[tauri::command]
@@ -637,6 +736,10 @@ pub fn run() {
             sync_license_to_students,
             load_config,
             save_config,
+            save_app_data,
+            load_app_data,
+            toggle_student_showcase,
+            save_student_snapshot,
             start_teacher_server,
             stop_teacher_server,
             hide_to_tray,

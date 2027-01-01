@@ -5,8 +5,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  Award,
   Bell,
   BellRing,
+  Camera,
   Cast,
   CheckCircle2,
   CheckSquare,
@@ -56,6 +58,7 @@ import {
   Users,
   VolumeX,
   WifiOff,
+  Wrench,
   X,
   Zap,
 } from "lucide-react";
@@ -63,10 +66,12 @@ import { AttendanceModal, type StudentCheckinEvent } from "./components/Attendan
 import { ClassManagerModal } from "./components/ClassManagerModal";
 import { ExamCv7991Modal } from "./components/ExamCv7991Modal";
 import { GameHubModal } from "./components/GameHubModal";
+import { GradebookModal } from "./components/GradebookModal";
 import { HelpModal } from "./components/HelpModal";
 import { LessonAiModal } from "./components/LessonAiModal";
 import { LicenseModal } from "./components/LicenseModal";
 import { Logo } from "./components/Logo";
+import { MaintenanceModal } from "./components/MaintenanceModal";
 import { QuickLaunchModal } from "./components/QuickLaunchModal";
 import { RandomPickerModal } from "./components/RandomPickerModal";
 import { SetupWizard } from "./components/SetupWizard";
@@ -84,18 +89,22 @@ import {
   hideToTray,
   listenEvent,
   loadAppConfig,
+  loadAppData,
   openLanFirewall,
   openTeacherCollectFolder,
   pickAndDistributeFile,
   pickAndInstallLocalUpdate,
   pickAndPushLanUpdate,
   saveAppConfig,
+  saveAppData,
+  saveStudentSnapshot,
   sendClassroomCommand,
   setStudentAutostart,
   startTeacherServer,
   stopTeacherServer,
   syncLicenseToStudents,
   toggleBroadcast,
+  toggleStudentShowcase,
   type LicenseStatus,
 } from "./lib/tauri";
 import {
@@ -199,15 +208,32 @@ export function App() {
   const [cardScale, setCardScale] = useState<number>(2);
   const [search, setSearch] = useState("");
 
-  // Persistent Multi-Teacher, Classes, Shifts/Groups & Lab Usage Logs
+  // Persistent Multi-Teacher, Classes, Shifts/Groups & Lab Usage Logs (LocalStorage + %APPDATA%)
   const [labStore, setLabStore] = useState<LabClassStore>(() => loadLabClassStore());
+  const labStoreHydratedRef = useRef(false);
   const [classManagerOpen, setClassManagerOpen] = useState(false);
   const [classManagerTab, setClassManagerTab] = useState<
     "classes" | "attendance" | "teachers" | "backup"
   >("classes");
+  const [showcaseStudentId, setShowcaseStudentId] = useState<string | null>(null);
+
+  // Hydrate persistent %APPDATA% store on startup so data survives WebView2 cache resets
+  useEffect(() => {
+    void (async () => {
+      const disk = await loadAppData<LabClassStore>("lab_classes");
+      if (disk && Array.isArray(disk.classes) && disk.classes.length > 0 && Array.isArray(disk.teachers)) {
+        setLabStore(disk);
+        saveLabClassStore(disk);
+      }
+      labStoreHydratedRef.current = true;
+    })();
+  }, []);
 
   useEffect(() => {
     saveLabClassStore(labStore);
+    if (labStoreHydratedRef.current) {
+      void saveAppData("lab_classes", labStore);
+    }
   }, [labStore]);
 
   const activeClassObj = useMemo(
@@ -368,6 +394,8 @@ export function App() {
   const [inboxOpen, setInboxOpen] = useState(false);
   const [unreadInbox, setUnreadInbox] = useState(0);
   const [attendanceOpen, setAttendanceOpen] = useState(false);
+  const [gradebookOpen, setGradebookOpen] = useState(false);
+  const [maintenanceOpen, setMaintenanceOpen] = useState(false);
   const [checkinActive, setCheckinActive] = useState(false);
   const [liveCheckins, setLiveCheckins] = useState<StudentCheckinEvent[]>([]);
   const [studentInbox, setStudentInbox] = useState<
@@ -445,6 +473,7 @@ export function App() {
     let unsubStudentChat: (() => void) | undefined;
     let unsubStudentIssue: (() => void) | undefined;
     let unsubCheckin: (() => void) | undefined;
+    let unsubExamGrade: (() => void) | undefined;
 
     (async () => {
       const [info, cfg, lic] = await Promise.all([
@@ -499,6 +528,27 @@ export function App() {
       }>("work-collected", (item) => {
         const time = new Date().toLocaleTimeString("vi-VN");
         setCollectedList((prev) => [{ ...item, time }, ...prev]);
+        if (item.files > 0) {
+          setLabStore((prev) => {
+            const cls = prev.classes.find((c) => c.id === prev.activeClassId)?.name || "";
+            return {
+              ...prev,
+              gradeEntries: [
+                {
+                  id: `wk_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+                  date: new Date().toISOString().slice(0, 10),
+                  className: cls,
+                  machineName: item.machine_name,
+                  studentName: item.student_name || item.machine_name,
+                  kind: "work",
+                  value: item.files,
+                  label: `Nộp ${item.files} tệp`,
+                },
+                ...(prev.gradeEntries || []),
+              ],
+            };
+          });
+        }
         showToast(
           item.files > 0
             ? `Đã thu ${item.files} tệp từ ${item.machine_name} → Desktop\\Bài tập HS làm`
@@ -562,7 +612,52 @@ export function App() {
         ]);
         setUnreadInbox((n) => n + 1);
         playAlertBeep();
+        // Auto-log hardware issues into Maintenance Tracker (skip exam anti-cheat alerts)
+        if (!ev.category.includes("phòng thi")) {
+          setLabStore((prev) => ({
+            ...prev,
+            maintenanceTickets: [
+              {
+                id: `mt_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+                date: new Date().toISOString().slice(0, 10),
+                time: ev.time,
+                machineName: ev.machine_name,
+                studentName: ev.student_name || ev.machine_name,
+                category: ev.category,
+                detail: ev.detail,
+                status: "pending",
+              },
+              ...(prev.maintenanceTickets || []),
+            ],
+          }));
+        }
         showToast(`⚠️ BÁO LỖI MÁY từ ${ev.machine_name}: ${ev.category}`);
+      });
+
+      unsubExamGrade = await listenEvent<{
+        machine_name: string;
+        student_name?: string;
+        score10: number;
+      }>("exam-submitted", (sub) => {
+        setLabStore((prev) => {
+          const cls = prev.classes.find((c) => c.id === prev.activeClassId)?.name || "";
+          return {
+            ...prev,
+            gradeEntries: [
+              {
+                id: `ex_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+                date: new Date().toISOString().slice(0, 10),
+                className: cls,
+                machineName: sub.machine_name,
+                studentName: sub.student_name || sub.machine_name,
+                kind: "exam",
+                value: Number(sub.score10) || 0,
+                label: "Thi LAN",
+              },
+              ...(prev.gradeEntries || []),
+            ],
+          };
+        });
       });
 
       unsubCheckin = await listenEvent<StudentCheckinEvent>("student-checked-in", (ev) => {
@@ -608,6 +703,7 @@ export function App() {
       unsubStudentChat?.();
       unsubStudentIssue?.();
       unsubCheckin?.();
+      unsubExamGrade?.();
     };
   }, []);
 
@@ -865,6 +961,10 @@ export function App() {
   };
 
   const handleBroadcast = async () => {
+    if (showcaseStudentId) {
+      await toggleStudentShowcase(null);
+      setShowcaseStudentId(null);
+    }
     const next = !sysInfo.broadcasting;
     const active = await toggleBroadcast(targetIds, next, broadcastFps, broadcastWidth);
     setSysInfo((prev) => ({ ...prev, broadcasting: active }));
@@ -874,6 +974,68 @@ export function App() {
         ? `Đang trình chiếu (${broadcastFps} FPS) tới ${targetIds.length} máy`
         : "Đã dừng trình chiếu cho toàn bộ phòng máy"
     );
+  };
+
+  const handleToggleShowcase = async (student?: StudentInfo) => {
+    if (showcaseStudentId && (!student || showcaseStudentId === student.id)) {
+      await toggleStudentShowcase(null);
+      setShowcaseStudentId(null);
+      setStudents(await getStudents());
+      showToast("Đã dừng chiếu màn hình học sinh mẫu.");
+      return;
+    }
+    const target = student ?? students.find((s) => targetIds.includes(s.id));
+    if (!target) {
+      showToast("Hãy chọn 1 máy học sinh để chiếu màn hình lên cả lớp!");
+      return;
+    }
+    try {
+      const on = await toggleStudentShowcase(target.id);
+      setShowcaseStudentId(on ? target.id : null);
+      setSysInfo((prev) => ({ ...prev, broadcasting: false }));
+      setStudents(await getStudents());
+      showToast(
+        on
+          ? `Đang chiếu màn hình ${target.machine_name} lên toàn bộ phòng máy!`
+          : "Đã dừng chiếu màn hình học sinh."
+      );
+    } catch (err) {
+      showToast(String(err));
+    }
+  };
+
+  const handleTakeSnapshot = async (student: StudentInfo, b64?: string | null) => {
+    const imgData = b64 || student.thumbnail_b64;
+    if (!imgData) {
+      showToast("Chưa có khung hình nào để chụp ảnh minh chứng!");
+      return;
+    }
+    try {
+      const savedPath = await saveStudentSnapshot(
+        activeClassFolderLabel,
+        student.machine_name,
+        imgData
+      );
+      showToast(`📸 Đã lưu ảnh minh chứng: ${savedPath}`);
+    } catch (err) {
+      showToast(String(err));
+    }
+  };
+
+  const handleCleanupApps = async () => {
+    if (targetIds.length === 0) {
+      showToast("Chưa có máy học sinh trực tuyến nào!");
+      return;
+    }
+    if (
+      !window.confirm(
+        `Đóng toàn bộ ứng dụng thực hành (Word, Excel, Paint, Chrome, Scratch...) trên ${targetIds.length} máy học sinh để dọn dẹp cuối tiết?`
+      )
+    ) {
+      return;
+    }
+    await sendClassroomCommand(targetIds, "cleanup_apps", {});
+    showToast(`Đã gửi lệnh dọn dẹp ứng dụng tới ${targetIds.length} máy học sinh!`);
   };
 
   const handleSendMessage = async () => {
@@ -1241,6 +1403,14 @@ export function App() {
                 />
                 <RibbonBtn
                   icon={MonitorPlay}
+                  label={showcaseStudentId ? "Dừng chiếu HS" : "Chiếu máy HS"}
+                  description="Chiếu màn hình Full HD của 1 học sinh làm bài mẫu lên toàn bộ các máy còn lại trong phòng để cả lớp quan sát."
+                  colorClass={showcaseStudentId ? "text-rose-600" : "text-indigo-700 dark:text-indigo-400"}
+                  active={Boolean(showcaseStudentId)}
+                  onClick={() => void handleToggleShowcase()}
+                />
+                <RibbonBtn
+                  icon={MonitorPlay}
                   label="Xem HD máy HS"
                   description="Phóng to màn hình 1 máy học sinh ở độ phân giải Full HD sắc nét để quan sát chi tiết thao tác."
                   colorClass="text-blue-700 dark:text-blue-400"
@@ -1287,6 +1457,7 @@ export function App() {
                 <RibbonBtn icon={ShieldAlert} label="Chặn Web & App" description="Quản lý danh sách trang web (mạng xã hội, game online) và phần mềm/game bị chặn hoặc được phép dùng." colorClass="text-rose-600 dark:text-rose-400" onClick={() => setWebAppPolicyOpen(true)} />
                 <RibbonBtn icon={VolumeX} label="Tắt/Bật loa" description="Tắt hoặc bật nhanh âm thanh loa trên các máy học sinh đang chọn." colorClass="text-teal-700 dark:text-teal-400" onClick={handleMuteToggle} />
                 <RibbonBtn icon={Rocket} label="Mở nhanh" description="Mở đồng loạt một đường link trang web học tập hoặc ứng dụng trên máy học sinh." colorClass="text-teal-700 dark:text-teal-400" onClick={() => setUrlModalOpen(true)} />
+                <RibbonBtn icon={Trash2} label="Dọn ứng dụng" description="Đóng nhanh toàn bộ ứng dụng học sinh đang mở (Word, Excel, Paint, Chrome, Scratch...) để dọn phòng máy cuối tiết." colorClass="text-slate-600 dark:text-slate-300" onClick={() => void handleCleanupApps()} />
                 <RibbonBtn icon={MessageSquare} label="Nhắn tin" description="Gửi thông báo hoặc yêu cầu bài tập hiện nổi ngay trên màn hình máy học sinh." colorClass="text-purple-700 dark:text-purple-400" onClick={() => { setMsgTargetStudent(null); setMsgModalOpen(true); }} />
               </div>
               <div className="text-[10px] font-bold text-center text-teal-700 dark:text-teal-400">
@@ -1316,6 +1487,7 @@ export function App() {
                 <RibbonBtn icon={GraduationCap} label="Thi LAN trực tiếp" description="Phát đề trắc nghiệm trực tiếp tới máy học sinh qua mạng LAN và chấm điểm tự động theo thời gian thực." colorClass="text-emerald-700 dark:text-emerald-400" onClick={() => setExamModalTab("lan_exam")} />
                 <RibbonBtn icon={FileSpreadsheet} label="Đề CV 7991" description="Tạo đề kiểm tra định kỳ kèm Ma trận đặc tả và Đáp án chuẩn Công văn 7991, xuất tệp Word (.docx)." colorClass="text-emerald-700 dark:text-emerald-400" onClick={() => setExamModalTab("cv7991")} />
                 <RibbonBtn icon={Library} label="Ngân hàng câu hỏi" description="Xem, thêm, sửa câu hỏi trắc nghiệm/tự luận hoặc dùng AI tạo nhanh câu hỏi theo chủ đề." colorClass="text-emerald-700 dark:text-emerald-400" onClick={() => setExamModalTab("bank")} />
+                <RibbonBtn icon={Award} label="Bảng điểm lớp" description="Tổng hợp tự động chuyên cần, điểm Thi LAN, sao khen thưởng và bài thực hành đã nộp — xuất Excel cho SMAS/VnEdu." colorClass="text-teal-700 dark:text-teal-400" onClick={() => setGradebookOpen(true)} />
               </div>
               <div className="text-[10px] font-bold text-center text-emerald-700 dark:text-emerald-400">
                 Soạn giảng & Kiểm tra
@@ -1428,6 +1600,17 @@ export function App() {
                   description="Tự động mở cổng TCP/UDP trên tường lửa Windows để các máy học sinh tìm thấy và kết nối vào Máy Giáo Viên."
                   colorClass="text-teal-700 dark:text-teal-400"
                   onClick={handleOpenFirewall}
+                />
+                <RibbonBtn
+                  icon={Wrench}
+                  label={
+                    (labStore.maintenanceTickets || []).filter((t) => t.status === "pending").length > 0
+                      ? `Bảo trì (${(labStore.maintenanceTickets || []).filter((t) => t.status === "pending").length})`
+                      : "Bảo trì máy"
+                  }
+                  description="Theo dõi các máy tính bị báo lỗi phần cứng (chuột, phím, mạng...) và đánh dấu đã sửa chữa, xuất báo cáo Excel."
+                  colorClass="text-amber-600 dark:text-amber-400"
+                  onClick={() => setMaintenanceOpen(true)}
                 />
                 <RibbonBtn
                   icon={Monitor}
@@ -2347,6 +2530,26 @@ export function App() {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => void handleTakeSnapshot(zoomStudent, zoomHdFrame)}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-1.5"
+                  title="Chụp ảnh màn hình học sinh lưu vào Desktop\\MinhChung_LopHocTin"
+                >
+                  <Camera className="w-3.5 h-3.5" /> Chụp minh chứng
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleShowcase(zoomStudent)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
+                    showcaseStudentId === zoomStudent.id
+                      ? "bg-rose-600 hover:bg-rose-700 text-white"
+                      : "bg-indigo-600 hover:bg-indigo-700 text-white"
+                  }`}
+                >
+                  <Cast className="w-3.5 h-3.5" />
+                  {showcaseStudentId === zoomStudent.id ? "Dừng chiếu cả lớp" : "Chiếu lên cả lớp"}
+                </button>
+                <button
+                  type="button"
                   onClick={() => void toggleRemoteControlMode()}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
                     remoteControlOn
@@ -2525,6 +2728,24 @@ export function App() {
           showToast(`Đã gửi lệnh mở "${label || target}" trên ${targetIds.length} máy`);
           setUrlModalOpen(false);
         }}
+      />
+
+      {/* Gradebook & Process Evaluation Modal */}
+      <GradebookModal
+        open={gradebookOpen}
+        store={labStore}
+        onChangeStore={(next) => setLabStore(next)}
+        onClose={() => setGradebookOpen(false)}
+        onNotify={(msg) => showToast(msg)}
+      />
+
+      {/* Lab Hardware Maintenance Tracker Modal */}
+      <MaintenanceModal
+        open={maintenanceOpen}
+        store={labStore}
+        onChangeStore={(next) => setLabStore(next)}
+        onClose={() => setMaintenanceOpen(false)}
+        onNotify={(msg) => showToast(msg)}
       />
 
       {/* Dedicated Attendance Modal (Auto LAN + Student PC Check-in + Lab Usage Log) */}
@@ -2788,6 +3009,25 @@ export function App() {
                     stars: 1,
                     reason: starReason.trim() || "Làm bài rất tốt!",
                   });
+                  const targeted = enrichedStudents.filter((s) => targetIds.includes(s.id));
+                  if (targeted.length > 0) {
+                    setLabStore((prev) => ({
+                      ...prev,
+                      gradeEntries: [
+                        ...targeted.map((st) => ({
+                          id: `st_${Date.now()}_${st.id}`,
+                          date: new Date().toISOString().slice(0, 10),
+                          className: activeClass,
+                          machineName: st.machine_name,
+                          studentName: st.student_name || st.machine_name,
+                          kind: "star" as const,
+                          value: 1,
+                          label: starReason.trim() || "Khen thưởng",
+                        })),
+                        ...(prev.gradeEntries || []),
+                      ],
+                    }));
+                  }
                   showToast(`⭐ Đã tặng sao khen thưởng cho ${targetIds.length} máy học sinh!`);
                   setStarModalOpen(false);
                 }}

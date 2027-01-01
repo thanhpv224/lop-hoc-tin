@@ -15,6 +15,8 @@ export interface SimpleQuestion {
 export interface ExamPayload {
   title: string;
   minutes: number;
+  shuffle?: boolean;
+  safe_mode?: boolean;
   questions: SimpleQuestion[];
 }
 
@@ -65,6 +67,57 @@ export const StudentActivityOverlay: React.FC<StudentActivityOverlayProps> = ({
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [secondsLeft, setSecondsLeft] = useState((exam?.minutes ?? 15) * 60);
   const [examResult, setExamResult] = useState<{ score10: number; correct: number; total: number } | null>(null);
+  const [examCode] = useState(() => Math.floor(100 + Math.random() * 900));
+  const [leaveCount, setLeaveCount] = useState(0);
+
+  // Shuffle questions & answer options uniquely per student PC when exam.shuffle is enabled
+  const preparedQuestions = useMemo(() => {
+    if (!exam) return [];
+    const list = exam.questions.map((q) => {
+      if (!exam.shuffle) return q;
+      const indexed = q.options.map((text, idx) => ({ text, isCorrect: idx === q.answerIndex }));
+      for (let i = indexed.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [indexed[i], indexed[j]] = [indexed[j], indexed[i]];
+      }
+      return {
+        ...q,
+        options: indexed.map((x) => x.text),
+        answerIndex: indexed.findIndex((x) => x.isCorrect),
+      };
+    });
+    if (exam.shuffle) {
+      for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [list[i], list[j]] = [list[j], list[i]];
+      }
+    }
+    return list;
+  }, [exam]);
+
+  // Safe Exam anti-cheat watcher: alerts Teacher if student leaves exam window
+  useEffect(() => {
+    if (!exam?.safe_mode || examResult) return;
+    const handleLeave = () => {
+      setLeaveCount((prev) => {
+        const next = prev + 1;
+        void studentSendEvent("student_issue", {
+          category: "🛡️ Cảnh báo phòng thi",
+          detail: `Học sinh (${studentName}) vừa rời khỏi cửa sổ bài thi (lần ${next})`,
+        });
+        return next;
+      });
+    };
+    const onVis = () => {
+      if (document.hidden) handleLeave();
+    };
+    window.addEventListener("blur", handleLeave);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.removeEventListener("blur", handleLeave);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [exam?.safe_mode, examResult, studentName]);
 
   // === QUIZ / BELL / MILLIONAIRE STATE ===
   const [qIdx, setQIdx] = useState(0);
@@ -115,10 +168,10 @@ export const StudentActivityOverlay: React.FC<StudentActivityOverlayProps> = ({
   const submitExam = async () => {
     if (!exam) return;
     let correct = 0;
-    exam.questions.forEach((q) => {
+    preparedQuestions.forEach((q) => {
       if (answers[q.id] === q.answerIndex) correct++;
     });
-    const total = exam.questions.length || 1;
+    const total = preparedQuestions.length || 1;
     const score10 = Math.round((correct / total) * 100) / 10;
     setExamResult({ score10, correct, total });
     await studentSendEvent("exam_submit", {
@@ -126,6 +179,7 @@ export const StudentActivityOverlay: React.FC<StudentActivityOverlayProps> = ({
       score10,
       correct,
       total,
+      exam_code: examCode,
     });
   };
 
@@ -142,11 +196,34 @@ export const StudentActivityOverlay: React.FC<StudentActivityOverlayProps> = ({
     const mm = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
     const ss = String(secondsLeft % 60).padStart(2, "0");
     return (
-      <div className="fixed inset-0 z-50 bg-slate-50 dark:bg-slate-950 flex flex-col">
+      <div
+        onCopy={(e) => {
+          if (exam.safe_mode) e.preventDefault();
+        }}
+        onContextMenu={(e) => {
+          if (exam.safe_mode) e.preventDefault();
+        }}
+        className="fixed inset-0 z-50 bg-slate-50 dark:bg-slate-950 flex flex-col select-none"
+      >
         <div className="px-6 py-3.5 bg-blue-700 text-white flex items-center justify-between">
           <div>
-            <h1 className="font-bold text-sm">{exam.title}</h1>
-            <p className="text-xs text-blue-100">Học sinh: {studentName || "Máy học sinh"}</p>
+            <h1 className="font-bold text-sm flex items-center gap-2">
+              {exam.title}
+              {exam.shuffle && (
+                <span className="px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-mono">
+                  Mã đề #{examCode}
+                </span>
+              )}
+              {exam.safe_mode && (
+                <span className="px-2 py-0.5 rounded-full bg-rose-500/90 text-[10px] font-bold">
+                  🛡️ Phòng thi an toàn
+                </span>
+              )}
+            </h1>
+            <p className="text-xs text-blue-100">
+              Học sinh: {studentName || "Máy học sinh"}
+              {leaveCount > 0 && ` • ⚠️ Đã cảnh báo rời cửa sổ ${leaveCount} lần`}
+            </p>
           </div>
           <div className="flex items-center gap-4">
             <span className="px-3 py-1 rounded-xl bg-white/15 font-mono font-bold text-sm flex items-center gap-1.5">
@@ -182,7 +259,7 @@ export const StudentActivityOverlay: React.FC<StudentActivityOverlayProps> = ({
               </button>
             </div>
           ) : (
-            exam.questions.map((q, idx) => (
+            preparedQuestions.map((q, idx) => (
               <div
                 key={q.id}
                 className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3"
