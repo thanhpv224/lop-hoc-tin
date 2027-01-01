@@ -1,30 +1,71 @@
-# Lớp Học Tin (v1.0.0)
+# Lớp Học Tin (v2.2.8)
 
 **Phần mềm quản lý phòng máy & giảng dạy Tin học mạng LAN hiện đại**  
-Tác giả & Phát triển: **thanhpv** — Bản quyền © 2026 thanhpv.
+Tác giả: **Phạm Văn Thành (`thanhpv`)** • SĐT/Zalo: **0962999920** • Đơn vị công tác: **Cty CP Mía Đường Lam Sơn**  
+Bản quyền © 2026 Phạm Văn Thành (`thanhpv`). Phần mềm cung cấp **miễn phí cho mục đích giáo dục (phi thương mại)**.
+
+- **Tải bản cài đặt mới nhất (`.msi` / `.exe`):** [GitHub Releases](https://github.com/thanhpv224/lop-hoc-tin/releases)
 
 ---
 
-## Điểm nâng cấp vượt trội so với phiên bản cũ
+## Điểm nổi bật về kiến trúc & hiệu năng
 
-- **Nền tảng Tauri v2 (Rust + React + TypeScript + Tailwind CSS):** Nhẹ, khởi động tức thì, giao diện đơn giản, hiện đại, hỗ trợ Chế độ Sáng/Tối và màn hình độ phân giải cao.
-- **Tối ưu hiệu năng triệt để:**
-  - **Không còn polling 100Hz** trên luồng giao diện học sinh — chuyển hoàn toàn sang kiến trúc hướng sự kiện (event-driven).
-  - **Không còn quét 254 luồng IP** — dùng 1 socket UDP beacon duy nhất tự nhận diện máy giáo viên trong LAN.
-  - **Không còn hook chuột/phím toàn cục chạy thường trực mỗi 3 giây** — chỉ khóa đầu vào theo yêu cầu.
-  - **Trình chiếu mượt hơn:** Nén khung hình 1 lần trên lõi Rust (`Arc<Vec<u8>>`) và phát song song không nghẽn cho tất cả máy học sinh.
-  - **Bảo mật chuẩn AES-256-GCM:** Thay thế hoàn toàn mã hóa XOR BigInt tự chế và không có telemetry gửi dữ liệu ra ngoài.
+- **Nền tảng Tauri v2 (Rust + React + TypeScript + Tailwind CSS):** Gọn nhẹ (~10 MB), khởi động tức thì, giao diện Ribbon chuẩn Excel tinh gọn (3 tab chính + Trợ giúp `F1`), hỗ trợ Sáng/Tối, hình nền mờ Trống đồng Đông Sơn & Bản đồ Việt Nam.
+- **Tự động mở toàn màn hình & Chống tắt màn hình / ngủ đông:** Sử dụng trực tiếp Win32 API (`SetThreadExecutionState`), giữ màn hình luôn sáng và ngăn Sleep/Hibernate với **0% CPU**.
+- **Gợi ý mô tả thông minh (ScreenTip 5 giây):** Dừng chuột quá 5 giây trên bất kỳ nút công cụ nào sẽ tự hiển thị mô tả ngắn gọn chức năng của nút đó.
+- **Kết nối LAN nhanh & bảo mật AES-256-GCM:** Tự động dò IP Máy Giáo Viên qua UDP đa card mạng (Multi-NIC), mở cổng Firewall 1 chạm, mã hóa toàn bộ lưu lượng mạng LAN chuẩn AES-256-GCM.
+- **Hiệu năng tối ưu tuyệt đối:**
+  - Kiến trúc hướng sự kiện (event-driven), không polling 100Hz.
+  - Trình chiếu nén khung hình 1 lần trên lõi Rust (`Arc<Vec<u8>>`) phát song song không nghẽn, tự thoát an toàn khi dừng chiếu.
+  - Khóa chuột/bàn phím chỉ kích hoạt hook khi cần (0% tài nguyên nền khi mở khóa).
 
-## Tính năng Giai đoạn 1 (MVP — Đã hoàn thiện trong mã nguồn)
+---
 
-- **Giám sát phòng máy:** Lưới màn hình trực quan, chọn cỡ thẻ (Nhỏ/Vừa/Lớn), tìm kiếm nhanh, phóng to từng máy, nhận tín hiệu **Giơ tay** từ học sinh.
-- **Trình chiếu:** Trình chiếu màn hình giáo viên tới cả lớp hoặc nhóm máy đã chọn, tùy chỉnh FPS & độ phân giải.
-- **Điều khiển phòng máy:** Khóa/Mở khóa máy, Chặn/Mở Internet, Mở nhanh trang web/ứng dụng, Nhắn tin tức thời, Tắt/Khởi động lại máy, Wake-on-LAN.
-- **Thu & Phát bài:** Phát tệp 1 chạm (`Desktop\TaiLieu_LopHocTin`), thu bài tự động nén ZIP (`Desktop\LopHocTin_ThuBai`).
-- **Tích hợp 2 chế độ trong 1 ứng dụng:** Chế độ **Máy Giáo Viên** (có kèm chế độ Demo 12 máy mẫu để thử nghiệm ngay) và chế độ **Máy Học Sinh**.
+## Danh sách tính năng đầy đủ (v2.2.8)
 
-## Hướng dẫn cài môi trường & Build ra file `.exe` / `.msi`
+### 1. Giám sát & Điều khiển phòng máy
+- **Giám sát trực tiếp:** Lưới màn hình thu nhỏ toàn phòng máy, tùy chỉnh cỡ thẻ, tìm kiếm nhanh theo tên máy / họ tên học sinh / IP, cảnh báo ngay bằng âm thanh khi có máy học sinh bị ngắt kết nối đột ngột.
+- **Xem HD & Điều khiển từ xa Full HD:** Truyền hình ảnh sắc nét **1920px (JPEG q90, lọc CatmullRom)**, con trỏ chuột mũi tên chuẩn Windows, hỗ trợ chuột trái/phải/cuộn, gõ phím tiếng Việt và các tổ hợp phím nhanh (`Ctrl+C`, `Ctrl+V`, `Alt+Tab`, `Win`).
+- **Trình chiếu màn hình giáo viên:** Phát màn hình máy giáo viên tới cả lớp hoặc từng nhóm máy, dừng chiếu thoát ngay lập tức.
+- **Khóa máy & Khóa chuột/bàn phím:**
+  - *Khóa máy*: phủ màn hình chờ hiện đại có đồng hồ số lớn.
+  - *Khóa chuột phím*: giữ nguyên màn hình bài học nhưng đóng băng chuột & bàn phím để học sinh tập trung nghe giảng.
+- **Chặn/Mở Internet & Chặn Web/App (Game):**
+  - Ngắt Internet toàn cục nhưng vẫn giữ mạng LAN phòng máy.
+  - **Chặn Web & App**: có sẵn danh sách mẫu mạng xã hội (`facebook.com`, `tiktok.com`, `youtube.com`...), 13 trang web chơi game online (`poki.com`, `crazygames.com`, `gamevui.vn`, `y8.com`, `roblox.com`...), game/phần mềm PC (`Roblox`, `Minecraft`, `Liên Minh`, `Valorant`, `Steam`, `Garena`, `BlueStacks`, `LDPlayer`, `Zalo`, `Discord`...) và danh sách **Được phép dùng** (`OLM`, `VioEdu`, `Scratch`, `Code.org`, `Word`, `Excel`, `VS Code`...) luôn được bảo vệ ưu tiên.
+- **Điều khiển thiết bị & Nguồn máy:** Tắt/Bật loa, Mở nhanh trang web/ứng dụng, Nhắn tin tức thời, **Bật máy qua mạng LAN (Wake-on-LAN)** tự lưu địa chỉ MAC, Tắt máy / Khởi động lại hàng loạt.
 
-1. Chạy `scripts\1_cai_moi_truong_build.bat` để tự động cài đặt **Node.js LTS**, **Rust**, và **Visual Studio C++ Build Tools** (chỉ cần chạy 1 lần duy nhất, sau đó mở lại cửa sổ dòng lệnh).
-2. Chạy thử bản phát triển: bấm đúp `scripts\2_chay_thu_dev.bat`.
-3. Đóng gói file cài đặt `.msi` / `.exe`: bấm đúp `scripts\3_build_file_cai_dat.bat` (kết quả xuất ra tại `src-tauri\target\release\bundle\`).
+### 2. Học tập, Kiểm tra & Tài liệu - Bài Tập
+- **Soạn giáo án AI (Công văn 5512):** Tích hợp Gemini AI soạn giáo án tự động và xuất thẳng tệp **Word (`.docx`)** & **PowerPoint (`.pptx`)** thuần Rust (không cần cài MS Office).
+- **Kiểm tra định kỳ chuẩn Công văn 7991 & Thi LAN:** Quản lý ngân hàng câu hỏi, sinh câu hỏi bằng AI, xuất Đề + Ma trận đặc tả + Đáp án chuẩn CV 7991 (`.docx`), tổ chức **Thi trắc nghiệm LAN trực tiếp** chấm điểm tức thì.
+- **Kho Trò chơi học tập & Tương tác lớp học:** Trò chơi đố vui Tin học LAN có bảng xếp hạng, **Gọi ngẫu nhiên** theo đúng danh sách lớp đang dạy, **Đặt đồng hồ đếm ngược giờ thực hành**, **Ghim liên kết học tập**, **Tặng sao khen thưởng (⭐)** và **Hộp thư Hỏi đáp & Báo lỗi máy** từ học sinh.
+- **Tài liệu - Bài Tập (hỗ trợ chuẩn cả Desktop OneDrive):**
+  - **Tạo thư mục HS**: tạo đồng loạt `Desktop\Tài liệu học` và `Desktop\Bài tập HS làm` trên máy học sinh.
+  - **Gửi → Tài liệu học**: gửi tệp mã hóa trực tiếp vào `Desktop\Tài liệu học` của học sinh.
+  - **Thu ← Bài tập HS làm**: tự động thu bài về **`Desktop\Bài tập HS làm\<Lớp - Ca>\<Tên máy - Tên HS>`** trên máy giáo viên (tự tạo thư mục nếu chưa có), kèm nút **Mở thư mục thu bài** 1 chạm.
+
+### 3. Quản lý Lớp học, Chia ca thực hành, Nhiều Giáo viên & Sổ phòng máy
+- **Nhiều Giáo viên dùng chung 1 phòng máy:** Quản lý danh sách giáo viên, gán lớp phụ trách, chọn nhanh Giáo viên đang trực trên thanh công cụ.
+- **Quản lý Lớp & Nhập nhanh từ Excel/CSV:** Lưu dữ liệu bền vững (có Sao lưu/Khôi phục `.json`), hỗ trợ **Dán trực tiếp cột Họ tên từ Excel / SMAS / VnEdu**, nhập/xuất Excel CSV chuẩn tiếng Việt.
+- **Chia ca / Nhóm thực hành & Xếp máy tự động:** Hỗ trợ xếp **1 HS/máy** hoặc **2 HS ngồi chung 1 máy**, chia tự động thành **2–3 Ca/Nhóm** (`Ca 1`, `Ca 2`, `Nhóm 1`, `Nhóm 2`...) với số máy độc lập từ `MAY-01`; lưới giám sát, sơ đồ phòng máy và thư mục thu bài tự động cập nhật theo Lớp & Ca đang chọn.
+- **Điểm danh tự động theo mạng LAN & Sổ sử dụng phòng máy:** Tự đánh dấu Có mặt/Vắng theo trạng thái máy Online, ghi nhận tình trạng thiết bị phòng máy và **Xuất Sổ sử dụng phòng máy ra Excel (`.csv`)**.
+- **Sơ đồ phòng máy trực quan:** Hỗ trợ bố cục **Lưới (Hàng × Cột)** và **Vòng cung chữ U** (tùy chỉnh số máy từng cạnh Trái / Đáy / Phải).
+
+### 4. Bàn học số hiện đại trên Máy Học Sinh
+- **Tự động chạy cùng Windows & Ẩn khay hệ thống (System Tray):** Cơ chế tự khởi chạy 2 lớp (Registry + Task Scheduler watchdog), chống tắt trái phép và yêu cầu mật khẩu đối chiếu trực tiếp với Máy Giáo Viên để ngắt kết nối hoặc chuyển về chế độ Giáo viên.
+- **Giao diện Bàn học số thân thiện:** Ẩn cấu hình kỹ thuật vào nút Cài đặt có khóa GV; gồm khu vực mở nhanh `Tài liệu học`, `Bài tập HS làm`, **Nộp bài ngay cho GV (1 chạm)**, Liên kết học tập GV ghim, Đồng hồ đếm ngược, Giơ tay thông minh (*Xin hỏi bài* / *Đã làm xong*), **Báo lỗi phần cứng máy tính 1 chạm** và **Hộp thư Hỏi đáp 2 chiều với Giáo viên**.
+
+### 5. Bản quyền miễn phí & Cập nhật thông minh
+- **Chính sách bản quyền phi thương mại:** Dùng thử đầy đủ 7 ngày; gửi Mã máy (`LHT-XXXX-XXXX-XXXX`) tới Zalo **0962999920 (Phạm Văn Thành)** để nhận mã mở khóa `LHTKEY` (chữ ký số Ed25519) miễn phí.
+- **Tự động kích hoạt máy học sinh theo Máy Giáo Viên:** Chỉ cần kích hoạt duy nhất Máy Giáo Viên — toàn bộ máy học sinh khi kết nối vào phòng máy sẽ tự động được kích hoạt bản quyền (có nút **Kích hoạt máy HS** 1 chạm, chỉ có hiệu lực ở chế độ Học sinh).
+- **Cập nhật 3 cách linh hoạt:** Cập nhật Online từ GitHub (có chữ ký số), **Cập nhật tất cả máy học sinh từ máy chủ** đồng loạt, hoặc **Đẩy tệp cập nhật qua LAN** (khi máy học sinh không có Internet).
+
+---
+
+## Hướng dẫn cài đặt & Build từ mã nguồn
+
+- **Người dùng cuối:** Chỉ cần tải tệp `.msi` tại trang [Releases](https://github.com/thanhpv224/lop-hoc-tin/releases), bấm cài đặt và chọn vai trò **Máy Giáo Viên** hoặc **Máy Học Sinh** ở lần chạy đầu tiên.
+- **Lập trình viên build cục bộ:**
+  1. Chạy `scripts\1_cai_moi_truong_build.bat` để cài **Node.js LTS**, **Rust**, và **Visual Studio C++ Build Tools** (chỉ cần 1 lần).
+  2. Chạy thử bản phát triển: `scripts\2_chay_thu_dev.bat`.
+  3. Đóng gói `.msi` / `.exe`: `scripts\3_build_file_cai_dat.bat` (xuất tại `src-tauri\target\release\bundle\`).
